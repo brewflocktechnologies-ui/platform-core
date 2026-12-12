@@ -14,7 +14,7 @@ The service owns no infrastructure. It is one of three local stacks under `E:\AG
 | Gateway | `LOCAL` | Traefik container `platform-traefik`, Docker network `platform-local` |
 | This service | `BE\platform-core` | The app, its Traefik route, nothing else |
 
-Repo skills in `.claude/skills/` cover the recurring work: `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`.
+Repo skills in `.claude/skills/` cover the recurring work (`running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
 
 ## Commands
 
@@ -84,7 +84,7 @@ Mapping conventions:
 
 ## Architecture
 
-Two packages besides `config`: `allocation` (the domain) and `tenant` (who the request acts for).
+Two packages besides `config`: `allocation` (the domain) and `tenant` (who the request acts for). Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals.
 
 ### Tenant per request
 
@@ -114,7 +114,7 @@ Presence is the `availability` column, load is `active_count`, selection is leas
 
 ### Native image
 
-Reflection is not free here. `AllocationHints` registers every nested class of `AllocationController` for binding, and `PlatformServiceApplication` lists top-level response types in `@RegisterReflectionForBinding`. A new response DTO declared as a nested record in the controller is picked up automatically; one declared anywhere else must be added to that annotation, or it serializes fine on the JVM and fails in the native binary. `@ConditionalOnProperty` (such as `app.docs.enabled`) is evaluated when the native image is built, not when it starts. Lombok, Kotlin (stdlib and compiler plugin) and Spring Modulith are in `pom.xml` but no source uses them; entities have hand-written accessors.
+Reflection is not free here. `AllocationHints` registers every nested class of `AllocationController` for binding, and `PlatformServiceApplication` lists top-level response types in `@RegisterReflectionForBinding`. A new response DTO declared as a nested record in the controller is picked up automatically; one declared anywhere else must be added to that annotation, or it serializes fine on the JVM and fails in the native binary. `@ConditionalOnProperty` (such as `app.docs.enabled`) is evaluated when the native image is built, not when it starts. Lombok and Kotlin (stdlib and compiler plugin) are in `pom.xml` but no source uses them; entities have hand-written accessors.
 
 ### OpenAPI examples are a contract
 
