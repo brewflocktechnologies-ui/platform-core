@@ -1,0 +1,31 @@
+meta {
+  name: Bulk assign
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/allocation/bulk-assign?inboxId={{inboxId}}&maxAssignments=10
+  body: none
+  auth: none
+}
+
+params:query {
+  inboxId: {{inboxId}}
+  maxAssignments: 10
+}
+
+assert {
+  res.status: eq 200
+  res.body.assigned_count: isNumber
+  res.body.total_conversations: isNumber
+  res.body.message: isString
+}
+
+docs {
+  Distributes waiting conversations of the inbox, highest priority and oldest first, each to the ONLINE agent with the fewest active conversations.
+
+  `maxAssignments` defaults to 50 and must be between 1 and 100, otherwise 400.
+
+  Changes data whenever conversations are waiting and an agent has capacity.
+}

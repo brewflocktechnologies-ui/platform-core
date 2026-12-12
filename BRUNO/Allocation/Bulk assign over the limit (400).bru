@@ -1,0 +1,21 @@
+meta {
+  name: Bulk assign over the limit (400)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/allocation/bulk-assign?inboxId={{inboxId}}&maxAssignments=101
+  body: none
+  auth: none
+}
+
+params:query {
+  inboxId: {{inboxId}}
+  maxAssignments: 101
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: eq maxAssignments must be between 1 and 100
+}

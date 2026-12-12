@@ -1,38 +1,11 @@
 package com.brewflock.platformservice.allocation;
 
-import org.springframework.context.ApplicationEvent;
+import java.util.UUID;
 
 /**
- * Event published when a conversation is assigned to an agent
+ * Published inside the assigning transaction, before it commits, when a conversation is given to an
+ * agent. The transaction can still roll back (a bulk run rolls back as a whole), so a listener must
+ * use {@code @TransactionalEventListener} (after commit), never a plain {@code @EventListener}.
  */
-public class ConversationAssignedEvent extends ApplicationEvent {
-    private final Long conversationId;
-    private final Long agentId;
-    private final Long inboxId;
-
-    public ConversationAssignedEvent(Object source, Long conversationId, Long agentId, Long inboxId) {
-        super(source);
-        this.conversationId = conversationId;
-        this.agentId = agentId;
-        this.inboxId = inboxId;
-    }
-
-    public ConversationAssignedEvent(Long conversationId, Long agentId, Long inboxId) {
-        super(conversationId);
-        this.conversationId = conversationId;
-        this.agentId = agentId;
-        this.inboxId = inboxId;
-    }
-
-    public Long getConversationId() {
-        return conversationId;
-    }
-
-    public Long getAgentId() {
-        return agentId;
-    }
-
-    public Long getInboxId() {
-        return inboxId;
-    }
+public record ConversationAssignedEvent(UUID tenantId, UUID conversationId, UUID agentId, UUID inboxId) {
 }

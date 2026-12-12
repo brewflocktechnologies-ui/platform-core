@@ -1,134 +1,124 @@
 package com.brewflock.platformservice.allocation;
 
+import com.brewflock.platformservice.tenant.TenantSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.Optional;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.UUID;
 
 /**
- * Handles atomic single assignment with database locking to prevent race conditions.
+ * The single write path for assignments. Three guards keep it correct under concurrency:
+ * a row lock on the conversation, a conditional update that takes agent capacity, and the
+ * unique index that allows one active assignment per conversation.
  */
 @Service
 public class AgentAssignmentService {
-    private final ConversationRepository conversationRepository;
-    private final AgentRepository agentRepository;
-    private final AgentAssignmentRepository assignmentRepository;
-    private final RateLimiter rateLimiter;
+    /** Written to created_by / updated_by until requests carry a user identity. */
+    static final String ACTOR = "platform-core";
+    private static final Logger log = LoggerFactory.getLogger(AgentAssignmentService.class);
+
+    /** A person may hand a conversation to an agent who is away or busy, but never to one who is offline. */
+    static final Set<Availability> MANUAL = EnumSet.of(Availability.ONLINE, Availability.AWAY, Availability.BUSY);
+    /** Automatic distribution only considers agents who are online. */
+    static final Set<Availability> AUTOMATIC = EnumSet.of(Availability.ONLINE);
+
+    private final ChatConversationRepository conversations;
+    private final AgentProfileRepository agents;
+    private final InboxAgentRepository inboxAgents;
+    private final ConversationAssignmentRepository assignments;
+    private final TenantSession tenantSession;
     private final ApplicationEventPublisher eventPublisher;
 
-    public AgentAssignmentService(ConversationRepository conversationRepository,
-                                  AgentRepository agentRepository,
-                                  AgentAssignmentRepository assignmentRepository,
-                                  RateLimiter rateLimiter,
+    public AgentAssignmentService(ChatConversationRepository conversations,
+                                  AgentProfileRepository agents,
+                                  InboxAgentRepository inboxAgents,
+                                  ConversationAssignmentRepository assignments,
+                                  TenantSession tenantSession,
                                   ApplicationEventPublisher eventPublisher) {
-        this.conversationRepository = conversationRepository;
-        this.agentRepository = agentRepository;
-        this.assignmentRepository = assignmentRepository;
-        this.rateLimiter = rateLimiter;
+        this.conversations = conversations;
+        this.agents = agents;
+        this.inboxAgents = inboxAgents;
+        this.assignments = assignments;
+        this.tenantSession = tenantSession;
         this.eventPublisher = eventPublisher;
     }
 
     /**
-     * Assign a single conversation to an agent atomically.
-     * Uses pessimistic locking to prevent race conditions.
-     * 
-     * @throws AllocationException if assignment fails
+     * Assign one conversation to a named agent.
+     *
+     * @throws ResourceNotFoundException if the conversation or agent does not exist in the tenant
+     * @throws AllocationException       if the assignment is not allowed
      */
     @Transactional
-    public AssignmentResult assignConversation(Long conversationId, Long agentId, Long inboxId) {
-        // Lock conversation for update to prevent concurrent assignments
-        Optional<Conversation> conversationOpt = conversationRepository.findByIdWithLock(conversationId);
-        
-        if (conversationOpt.isEmpty()) {
-            throw new AllocationException("Conversation not found: " + conversationId);
-        }
+    public AssignmentResult assignConversation(UUID tenantId, UUID conversationId, UUID agentId) {
+        tenantSession.apply(tenantId);
 
-        Conversation conversation = conversationOpt.get();
-
-        // Verify conversation is unassigned
-        if (conversation.getStatus() != ConversationStatus.UNASSIGNED) {
+        ChatConversation conversation = conversations.findForUpdate(tenantId, conversationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
+        if (!conversation.isAssignable()) {
             throw new AllocationException("Conversation already assigned or not in unassigned state");
         }
-
-        // Verify agent exists and is available
-        Optional<Agent> agentOpt = agentRepository.findById(agentId);
-        if (agentOpt.isEmpty()) {
-            throw new AllocationException("Agent not found: " + agentId);
+        if (!agents.existsByIdAndTenantId(agentId, tenantId)) {
+            throw new ResourceNotFoundException("Agent not found");
         }
-
-        Agent agent = agentOpt.get();
-        if (agent.getStatus() == AgentStatus.OFFLINE) {
-            throw new AllocationException("Agent is offline: " + agentId);
+        if (!inboxAgents.existsByTenantIdAndInboxIdAndAgentId(tenantId, conversation.getInboxId(), agentId)) {
+            throw new AllocationException("Agent is not a member of the conversation's inbox");
         }
-
-        // Check rate limit
-        if (rateLimiter.isRateLimited(agentId)) {
-            throw new AllocationException("Agent rate limit exceeded: " + agentId);
+        if (!tryAssign(conversation, agentId, MANUAL)) {
+            throw new AllocationException("Agent is offline or has no free capacity");
         }
-
-        // Perform assignment
-        conversation.setAgentId(agentId);
-        conversation.setStatus(ConversationStatus.ASSIGNED);
-        conversation.setAssignedAt(LocalDateTime.now());
-        conversationRepository.save(conversation);
-
-        // Record assignment
-        AgentAssignment assignment = new AgentAssignment();
-        assignment.setAgentId(agentId);
-        assignment.setConversationId(conversationId);
-        assignment.setInboxId(inboxId);
-        assignmentRepository.save(assignment);
-
-        // Update agent status if needed
-        if (agent.getStatus() == AgentStatus.ONLINE) {
-            agent.setStatus(AgentStatus.BUSY);
-            agent.setLastActivityAt(LocalDateTime.now());
-            agentRepository.save(agent);
-        }
-
-        // Record rate limit
-        rateLimiter.recordAssignment(agentId);
-
-        // Publish assignment event
-        eventPublisher.publishEvent(new ConversationAssignedEvent(conversationId, agentId, inboxId));
-
         return new AssignmentResult(conversationId, agentId, true, "Successfully assigned");
     }
 
     /**
-     * Unassign a conversation from an agent
+     * Gives a conversation to an agent if the agent has capacity. The caller must hold the row lock on
+     * the conversation, have checked that it is assignable, and have applied the tenant session.
+     * Deliberately not transactional and non-throwing, so a bulk run can try the next agent without
+     * marking its transaction for rollback.
+     *
+     * @return false if the agent's availability is not in {@code allowed} or it is at capacity
+     */
+    public boolean tryAssign(ChatConversation conversation, UUID agentId, Collection<Availability> allowed) {
+        UUID tenantId = conversation.getTenantId();
+        if (agents.claimCapacity(tenantId, agentId, allowed, ACTOR) == 0) {
+            return false;
+        }
+        conversation.assignTo(agentId, ACTOR);
+        assignments.save(new ConversationAssignment(tenantId, conversation.getId(), agentId, Instant.now(), ACTOR));
+        eventPublisher.publishEvent(
+                new ConversationAssignedEvent(tenantId, conversation.getId(), agentId, conversation.getInboxId()));
+        return true;
+    }
+
+    /**
+     * Take a conversation away from its agent and free the agent's capacity. Anything that later ends
+     * a conversation (resolve, close) must release capacity the same way.
      */
     @Transactional
-    public void unassignConversation(Long conversationId) {
-        Optional<Conversation> conversationOpt = conversationRepository.findById(conversationId);
-        
-        if (conversationOpt.isEmpty()) {
-            throw new AllocationException("Conversation not found: " + conversationId);
-        }
+    public void unassignConversation(UUID tenantId, UUID conversationId, String reason) {
+        tenantSession.apply(tenantId);
 
-        Conversation conversation = conversationOpt.get();
-        if (conversation.getAgentId() == null) {
+        ChatConversation conversation = conversations.findForUpdate(tenantId, conversationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
+        UUID agentId = conversation.getAssignedAgentId();
+        if (agentId == null) {
             throw new AllocationException("Conversation is not assigned");
         }
 
-        // Update assignment record
-        Optional<AgentAssignment> assignmentOpt = 
-            assignmentRepository.findByConversationIdAndUnassignedAtIsNull(conversationId);
-        
-        if (assignmentOpt.isPresent()) {
-            AgentAssignment assignment = assignmentOpt.get();
-            assignment.setUnassignedAt(LocalDateTime.now());
-            assignmentRepository.save(assignment);
-        }
+        assignments.findByTenantIdAndConversationIdAndEndedAtIsNull(tenantId, conversationId)
+                .ifPresentOrElse(assignment -> assignment.end(Instant.now(), reason, ACTOR),
+                        () -> log.warn("Conversation {} of tenant {} was assigned to agent {} without an active assignment row",
+                                conversationId, tenantId, agentId));
+        conversation.unassign(ACTOR);
+        agents.releaseCapacity(tenantId, agentId, ACTOR);
 
-        // Update conversation
-        conversation.setAgentId(null);
-        conversation.setStatus(ConversationStatus.UNASSIGNED);
-        conversationRepository.save(conversation);
-
-        // Publish unassignment event
-        eventPublisher.publishEvent(new ConversationUnassignedEvent(conversationId));
+        eventPublisher.publishEvent(new ConversationUnassignedEvent(tenantId, conversationId, agentId));
     }
 }

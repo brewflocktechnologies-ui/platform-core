@@ -1,0 +1,26 @@
+meta {
+  name: Update agent status
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/allocation/update-status?agentId={{agentId}}&status=ONLINE
+  body: none
+  auth: none
+}
+
+params:query {
+  agentId: {{agentId}}
+  status: ONLINE
+}
+
+docs {
+  Sets an agent's availability. `status` is one of ONLINE, AWAY, BUSY, OFFLINE.
+
+  - 200 `{"agentId": "...", "status": "ONLINE"}`
+  - 404 `{"error": "Agent not found"}` if the agent does not exist in the tenant
+  - 400 for a value outside the four above
+
+  This is the only thing that changes availability; assigning a conversation does not make an agent BUSY.
+}

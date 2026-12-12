@@ -1,0 +1,20 @@
+meta {
+  name: OpenAPI spec
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v3/api-docs
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.openapi: isString
+}
+
+docs {
+  Swagger UI is at `{{baseUrl}}/swagger-ui/index.html` (open it in a browser).
+}

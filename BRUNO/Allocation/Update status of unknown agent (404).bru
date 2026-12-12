@@ -1,0 +1,21 @@
+meta {
+  name: Update status of unknown agent (404)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/allocation/update-status?agentId={{unknownId}}&status=AWAY
+  body: none
+  auth: none
+}
+
+params:query {
+  agentId: {{unknownId}}
+  status: AWAY
+}
+
+assert {
+  res.status: eq 404
+  res.body.error: eq Agent not found
+}

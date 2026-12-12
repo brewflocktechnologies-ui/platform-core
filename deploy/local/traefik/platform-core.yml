@@ -1,0 +1,22 @@
+# Traefik route for platform-core running on the host (mvn spring-boot:run or the native exe).
+# Mounted into the shared gateway by LOCAL/compose.yaml.
+# When the app runs as a container instead, its compose labels define a router with a
+# higher priority on the same host name, so the container wins while it is up.
+http:
+  routers:
+    platform-core-host:
+      rule: Host(`api.platform.localhost`)
+      entryPoints:
+        - web
+      service: platform-core-host
+      priority: 1
+  services:
+    platform-core-host:
+      loadBalancer:
+        servers:
+          # Must match PORT in .env
+          - url: http://host.docker.internal:8081
+        healthCheck:
+          path: /actuator/health/readiness
+          interval: 10s
+          timeout: 3s

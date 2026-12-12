@@ -1,0 +1,13 @@
+<component name="ProjectRunConfigurationManager">
+  <!-- Shared IntelliJ run configuration: activates the 'local' Spring profile, which reads .env
+       from the working directory (the repo root). Without that profile DB_URL is never resolved. -->
+  <configuration default="false" name="PlatformServiceApplication (local)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <option name="ACTIVE_PROFILES" value="local" />
+    <module name="platform-core-service" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.brewflock.platformservice.PlatformServiceApplication" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

@@ -1,42 +1,41 @@
+# platform-core as a container behind the shared local gateway.
+#
+# Prerequisites (each is its own stack):
+#   DB/platform-db   docker compose up -d postgres     (database + network platform-db_platform-db-net)
+#   LOCAL            docker compose up -d              (Traefik + network platform-local)
+#
+# Start:  docker compose up --build
+# URL:    http://api.platform.localhost
+#
+# Values come from .env (copy .env.example). No port is published: the gateway is the only way in.
 name: platform-core-service
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: allocation-postgres
-    # Preload pg_stat_statements so the extension can collect per-statement statistics
-    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
-    environment:
-      POSTGRES_DB: allocation_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: chatwoot-allocation-engine
+    container_name: platform-core-service
     environment:
-      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/allocation_db?ApplicationName=platform-core-service&socketTimeout=90&reWriteBatchedInserts=true"
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
-      # Required by the security config; set it in your shell before running docker compose
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set the ADMIN_PASSWORD environment variable}
-    ports:
-      - "8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
+      PORT: "8080"
+      # Inside Docker the database is reached by its container name, not localhost.
+      DB_URL: "jdbc:postgresql://platform-db-local:5432/${DB_NAME:-mydb}?ApplicationName=platform-core-service&socketTimeout=90&reWriteBatchedInserts=true"
+      DB_USER: ${DB_USER:?Set DB_USER in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+    networks:
+      - platform-local
+      - platform-db
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=platform-local
+      - traefik.http.routers.platform-core.rule=Host(`api.platform.localhost`)
+      - traefik.http.routers.platform-core.entrypoints=web
+      # Wins over the host-process route in deploy/local/traefik while this container is up.
+      - traefik.http.routers.platform-core.priority=10
+      - traefik.http.services.platform-core.loadbalancer.server.port=8080
+      - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
+      - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s
     restart: on-failure
 
   sonarqube:
@@ -44,7 +43,7 @@ services:
     container_name: allocation-sonarqube
     profiles: ["tools"]
     ports:
-      - "9001:9000"
+      - "127.0.0.1:9001:9000"
     environment:
       SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
     volumes:
@@ -52,8 +51,14 @@ services:
       - sonarqube_extensions:/opt/sonarqube/extensions
       - sonarqube_logs:/opt/sonarqube/logs
 
+networks:
+  platform-local:
+    external: true
+  platform-db:
+    name: platform-db_platform-db-net
+    external: true
+
 volumes:
-  postgres_data:
   sonarqube_data:
   sonarqube_extensions:
   sonarqube_logs:

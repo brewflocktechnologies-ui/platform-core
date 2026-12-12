@@ -31,7 +31,7 @@ public class SecurityConfig {
                     + "object-src 'none'; form-action 'none'";
 
     // Relaxed policy ONLY for browser UIs that need their own scripts/styles/images:
-    // the BootUI developer console (dev profile) and the Swagger UI (OpenAPI docs).
+    // the BootUI developer console (local Maven profile) and the Swagger UI (OpenAPI docs).
     // Still same-origin only: no third-party sources, no framing.
     private static final String UI_CSP =
             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
@@ -39,7 +39,7 @@ public class SecurityConfig {
 
     private static final String PERMISSIONS_POLICY = "geolocation=(), microphone=(), camera=()";
 
-    /** BootUI developer console. Only matches when BootUI is on the classpath (dev profile). */
+    /** BootUI developer console. Only matches when BootUI is on the classpath (local Maven profile). */
     @Bean
     @Order(1)
     public SecurityFilterChain devConsoleSecurityChain(HttpSecurity http) {
@@ -79,7 +79,7 @@ public class SecurityConfig {
         http
                 // Stateless REST API: no cookie sessions, so CSRF protection is not needed for it
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/allocation/**", "/api/v1/**"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/allocation/**"))
                 .httpBasic(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         // Only the safe actuator endpoints are public
@@ -88,8 +88,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").authenticated()
                         // Allow all allocation APIs
                         .requestMatchers("/allocation/**").permitAll()
-                        // Existing API keeps working as before
-                        .anyRequest().permitAll())
+                        // Nothing else is served. A new path must be opened here on purpose
+                        .anyRequest().denyAll())
                 .headers(headers -> {
                     applyCommonHeaders(headers, API_CSP);
                     applyCrossOriginHeaders(headers);
@@ -127,7 +127,7 @@ public class SecurityConfig {
     public UserDetailsService userDetailsService(
             PasswordEncoder passwordEncoder,
             @Value("${app.security.admin.username:admin}") String username,
-            @Value("${app.security.admin.password:change-me-in-production}") String password) {
+            @Value("${app.security.admin.password}") String password) {
         UserDetails admin = User.withUsername(username)
                 .password(passwordEncoder.encode(password))
                 .roles("ACTUATOR")

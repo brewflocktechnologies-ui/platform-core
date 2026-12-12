@@ -1,8 +1,6 @@
 package com.brewflock.platformservice.allocation;
 
+/** Values allowed by the CHECK constraint on platform.chat_conversation.status. */
 public enum ConversationStatus {
-    UNASSIGNED,
-    ASSIGNED,
-    ACTIVE,
-    CLOSED
+    OPEN, PENDING, RESOLVED, CLOSED
 }

@@ -1,24 +1,10 @@
 package com.brewflock.platformservice.allocation;
 
-import org.springframework.context.ApplicationEvent;
+import java.util.UUID;
 
 /**
- * Event published when a conversation is unassigned from an agent
+ * Published inside the transaction, before it commits, when a conversation is taken away from an
+ * agent. Listeners must use {@code @TransactionalEventListener}; see {@link ConversationAssignedEvent}.
  */
-public class ConversationUnassignedEvent extends ApplicationEvent {
-    private final Long conversationId;
-
-    public ConversationUnassignedEvent(Object source, Long conversationId) {
-        super(source);
-        this.conversationId = conversationId;
-    }
-
-    public ConversationUnassignedEvent(Long conversationId) {
-        super(conversationId);
-        this.conversationId = conversationId;
-    }
-
-    public Long getConversationId() {
-        return conversationId;
-    }
+public record ConversationUnassignedEvent(UUID tenantId, UUID conversationId, UUID agentId) {
 }

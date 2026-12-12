@@ -1,0 +1,20 @@
+meta {
+  name: Missing tenant header (400)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/allocation/queue?inboxId={{inboxId}}
+  body: none
+  auth: none
+}
+
+params:query {
+  inboxId: {{inboxId}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: eq Missing X-Tenant-Key header
+}

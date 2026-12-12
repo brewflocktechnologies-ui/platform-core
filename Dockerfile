@@ -14,5 +14,7 @@ RUN mvn -Pnative native:compile -DskipTests
 FROM oraclelinux:9-slim
 WORKDIR /app
 COPY --from=builder /app/target/platform-core-service /app/platform-core-service
+# Run as an unprivileged user
+USER 1001:1001
 EXPOSE 8080
 ENTRYPOINT ["/app/platform-core-service"]

@@ -1,23 +1,24 @@
 package com.brewflock.platformservice.allocation;
 
-import org.junit.jupiter.api.BeforeEach;
+import com.brewflock.platformservice.tenant.TenantSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -26,182 +27,158 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AllocationServiceTest {
+    private static final UUID TENANT = UUID.randomUUID();
+    private static final UUID INBOX = UUID.randomUUID();
+    // Fixed ids so the tie-break on id is predictable: A sorts before B
+    private static final UUID AGENT_A = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000000");
+    private static final UUID AGENT_B = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000000");
 
-    private static final Long INBOX_ID = 1L;
-
-    @Mock private ConversationRepository conversationRepository;
-    @Mock private AgentRepository agentRepository;
-    @Mock private AgentAssignmentService agentAssignmentService;
-    @Mock private RoundRobinSelector roundRobinSelector;
-    @Mock private OnlineStatusTracker onlineStatusTracker;
-
+    @Mock
+    private ChatConversationRepository conversations;
+    @Mock
+    private AgentProfileRepository agents;
+    @Mock
+    private AgentAssignmentService agentAssignmentService;
+    @Mock
+    private TenantSession tenantSession;
+    @InjectMocks
     private AllocationService service;
 
-    @BeforeEach
-    void setUp() {
-        service = new AllocationService(conversationRepository, agentRepository,
-                agentAssignmentService, roundRobinSelector, onlineStatusTracker);
+    private static AgentProfile agent(UUID id, int active, int max) {
+        return new AgentProfile(id, TENANT, UUID.randomUUID(), max, active, Availability.ONLINE);
     }
 
-    private Agent agent(Long id) {
-        Agent a = mock(Agent.class);
-        lenient().when(a.getId()).thenReturn(id);
-        return a;
+    private static List<ChatConversation> waiting(int count) {
+        List<ChatConversation> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            list.add(new ChatConversation(UUID.randomUUID(), TENANT, INBOX, ConversationStatus.OPEN,
+                    AssignmentStatus.UNASSIGNED, null, 0, Instant.now()));
+        }
+        return list;
     }
 
-    private Conversation conversation(Long id) {
-        Conversation c = mock(Conversation.class);
-        lenient().when(c.getId()).thenReturn(id);
-        return c;
-    }
-
-    // ---------- getAvailableAgents ----------
-
-    @Test
-    void getAvailableAgents_returnsOnlyOnlineAgents() {
-        Agent online = agent(10L);
-        Agent offline = agent(11L);
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(online, offline));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(true);
-        when(onlineStatusTracker.isAgentOnline(11L, INBOX_ID)).thenReturn(false);
-
-        List<Agent> result = service.getAvailableAgents(INBOX_ID);
-
-        assertEquals(1, result.size());
-        assertTrue(result.contains(online));
+    private void givenWaiting(List<ChatConversation> list) {
+        when(conversations.lockAssignable(TENANT, INBOX, Limit.of(10))).thenReturn(list);
     }
 
     @Test
-    void getAvailableAgents_returnsEmpty_whenNoAgents() {
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of());
+    void bulkAssign_givesEachConversationToTheLeastLoadedAgent() {
+        List<ChatConversation> list = waiting(3);
+        givenWaiting(list);
+        when(agents.lockAutoAssignable(TENANT, INBOX)).thenReturn(List.of(agent(AGENT_A, 0, 5), agent(AGENT_B, 1, 5)));
+        when(agentAssignmentService.tryAssign(any(), any(), eq(AgentAssignmentService.AUTOMATIC))).thenReturn(true);
 
-        assertTrue(service.getAvailableAgents(INBOX_ID).isEmpty());
-        verifyNoInteractions(onlineStatusTracker);
+        BulkAssignmentResult result = service.bulkAssignConversations(TENANT, INBOX, 10);
+
+        assertThat(result.assignedCount()).isEqualTo(3);
+        assertThat(result.totalConversations()).isEqualTo(3);
+        verify(tenantSession).apply(TENANT);
+        // A has 0 and B has 1: the first goes to A; then both have 1 and the id breaks the tie for A; the third goes to B
+        verify(agentAssignmentService).tryAssign(list.get(0), AGENT_A, AgentAssignmentService.AUTOMATIC);
+        verify(agentAssignmentService).tryAssign(list.get(1), AGENT_A, AgentAssignmentService.AUTOMATIC);
+        verify(agentAssignmentService).tryAssign(list.get(2), AGENT_B, AgentAssignmentService.AUTOMATIC);
     }
 
     @Test
-    void getAvailableAgents_returnsEmpty_whenAllOffline() {
-        Agent a = agent(10L);
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(a));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(false);
+    void bulkAssign_stopsWhenCapacityRunsOut() {
+        givenWaiting(waiting(4));
+        when(agents.lockAutoAssignable(TENANT, INBOX)).thenReturn(List.of(agent(AGENT_A, 3, 5)));
+        when(agentAssignmentService.tryAssign(any(), any(), any())).thenReturn(true);
 
-        assertTrue(service.getAvailableAgents(INBOX_ID).isEmpty());
-    }
+        BulkAssignmentResult result = service.bulkAssignConversations(TENANT, INBOX, 10);
 
-    // ---------- bulkAssignConversations ----------
-
-    @Test
-    void bulkAssign_returnsNoAgentsResult_whenNobodyOnline() {
-        Conversation c1 = conversation(100L);
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, 5))
-                .thenReturn(List.of(c1));
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of());
-
-        BulkAssignmentResult result = service.bulkAssignConversations(INBOX_ID, 5);
-
-        assertNotNull(result);
-        verifyNoInteractions(roundRobinSelector, agentAssignmentService);
+        assertThat(result.assignedCount()).isEqualTo(2);
+        assertThat(result.totalConversations()).isEqualTo(4);
+        verify(agentAssignmentService, times(2)).tryAssign(any(), eq(AGENT_A), any());
     }
 
     @Test
-    void bulkAssign_assignsEachConversation_whenAgentSelected() {
-        Agent a = agent(10L);
-        Conversation c1 = conversation(100L);
-        Conversation c2 = conversation(101L);
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, 5))
-                .thenReturn(List.of(c1, c2));
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(a));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(true);
-        when(roundRobinSelector.selectNextAgent(eq(INBOX_ID), anyList())).thenReturn(Optional.of(a));
-        when(agentAssignmentService.assignConversation(anyLong(), eq(10L), eq(INBOX_ID)))
-                .thenReturn(new AssignmentResult(100L, 10L, true, "ok"));
+    void bulkAssign_dropsAnAgentTheDatabaseRefusesAndUsesTheNext() {
+        givenWaiting(waiting(2));
+        when(agents.lockAutoAssignable(TENANT, INBOX)).thenReturn(List.of(agent(AGENT_A, 0, 5), agent(AGENT_B, 1, 5)));
+        when(agentAssignmentService.tryAssign(any(), eq(AGENT_A), any())).thenReturn(false);
+        when(agentAssignmentService.tryAssign(any(), eq(AGENT_B), any())).thenReturn(true);
 
-        BulkAssignmentResult result = service.bulkAssignConversations(INBOX_ID, 5);
+        BulkAssignmentResult result = service.bulkAssignConversations(TENANT, INBOX, 10);
 
-        assertNotNull(result);
-        verify(agentAssignmentService, times(2)).assignConversation(anyLong(), eq(10L), eq(INBOX_ID));
+        assertThat(result.assignedCount()).isEqualTo(2);
+        verify(agentAssignmentService, times(1)).tryAssign(any(), eq(AGENT_A), any());
+        verify(agentAssignmentService, times(2)).tryAssign(any(), eq(AGENT_B), any());
+    }
+
+
+    @Test
+    void bulkAssign_emptyQueue_doesNotLookAtAgents() {
+        givenWaiting(List.of());
+
+        BulkAssignmentResult result = service.bulkAssignConversations(TENANT, INBOX, 10);
+
+        assertThat(result.message()).isEqualTo("Assigned 0 of 0");
+        verifyNoInteractions(agents, agentAssignmentService);
+    }
+    @Test
+    void bulkAssign_noAgents_reportsNothingAssigned() {
+        givenWaiting(waiting(2));
+        when(agents.lockAutoAssignable(TENANT, INBOX)).thenReturn(List.of());
+
+        BulkAssignmentResult result = service.bulkAssignConversations(TENANT, INBOX, 10);
+
+        assertThat(result.assignedCount()).isZero();
+        assertThat(result.totalConversations()).isEqualTo(2);
+        assertThat(result.message()).isEqualTo("No available agents");
+        verify(agentAssignmentService, never()).tryAssign(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, 101})
+    void bulkAssign_rejectsLimitOutOfRange(int limit) {
+        assertThatThrownBy(() -> service.bulkAssignConversations(TENANT, INBOX, limit))
+                .isInstanceOf(AllocationException.class);
+        verifyNoInteractions(conversations, agents, tenantSession);
     }
 
     @Test
-    void bulkAssign_recordsFailure_whenSelectorReturnsEmpty() {
-        Agent a = agent(10L);
-        Conversation c1 = conversation(100L);
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, 5))
-                .thenReturn(List.of(c1));
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(a));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(true);
-        when(roundRobinSelector.selectNextAgent(eq(INBOX_ID), anyList())).thenReturn(Optional.empty());
+    void getAvailableAgents_returnsViews() {
+        when(agents.findAutoAssignable(TENANT, INBOX)).thenReturn(List.of(agent(AGENT_A, 2, 5)));
 
-        BulkAssignmentResult result = service.bulkAssignConversations(INBOX_ID, 5);
+        List<AgentView> views = service.getAvailableAgents(TENANT, INBOX);
 
-        assertNotNull(result);
-        verify(agentAssignmentService, never()).assignConversation(anyLong(), anyLong(), anyLong());
+        verify(tenantSession).apply(TENANT);
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).id()).isEqualTo(AGENT_A);
+        assertThat(views.get(0).activeCount()).isEqualTo(2);
+        assertThat(views.get(0).maxActive()).isEqualTo(5);
     }
 
     @Test
-    void bulkAssign_continuesAfterAllocationException() {
-        Agent a = agent(10L);
-        Conversation c1 = conversation(100L);
-        Conversation c2 = conversation(101L);
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, 5))
-                .thenReturn(List.of(c1, c2));
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(a));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(true);
-        when(roundRobinSelector.selectNextAgent(eq(INBOX_ID), anyList())).thenReturn(Optional.of(a));
-        doThrow(new AllocationException("boom"))
-                .when(agentAssignmentService).assignConversation(100L, 10L, INBOX_ID);
-        when(agentAssignmentService.assignConversation(101L, 10L, INBOX_ID))
-                .thenReturn(new AssignmentResult(101L, 10L, true, "ok"));
+    void getQueueStatus_listsPreviewAndReportsTotal() {
+        when(agents.findAutoAssignable(TENANT, INBOX)).thenReturn(List.of(agent(AGENT_A, 0, 5)));
+        when(conversations.findAssignable(TENANT, INBOX, Limit.of(AllocationService.QUEUE_PREVIEW))).thenReturn(waiting(2));
+        when(conversations.countAssignable(TENANT, INBOX)).thenReturn(250L);
 
-        BulkAssignmentResult result = service.bulkAssignConversations(INBOX_ID, 5);
+        AllocationQueueStatus status = service.getQueueStatus(TENANT, INBOX);
 
-        assertNotNull(result);
-        verify(agentAssignmentService, times(2)).assignConversation(anyLong(), eq(10L), eq(INBOX_ID));
+        verify(tenantSession).apply(TENANT);
+        assertThat(status.inboxId()).isEqualTo(INBOX);
+        assertThat(status.availableAgents()).hasSize(1);
+        assertThat(status.unassignedConversations()).hasSize(2);
+        assertThat(status.queueLength()).isEqualTo(250L);
     }
 
     @Test
-    void bulkAssign_handlesNoUnassignedConversations() {
-        Agent a = agent(10L);
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, 5))
-                .thenReturn(List.of());
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(a));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(true);
+    void updateAvailability_unknownAgent_isNotFound() {
+        when(agents.updateAvailability(TENANT, AGENT_A, Availability.AWAY, AgentAssignmentService.ACTOR)).thenReturn(0);
 
-        BulkAssignmentResult result = service.bulkAssignConversations(INBOX_ID, 5);
-
-        assertNotNull(result);
-        verifyNoInteractions(roundRobinSelector, agentAssignmentService);
-    }
-
-    // ---------- getQueueStatus ----------
-
-    @Test
-    void getQueueStatus_populatesAllFields() {
-        Agent a = agent(10L);
-        Conversation c1 = conversation(100L);
-        Conversation c2 = conversation(101L);
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of(a));
-        when(onlineStatusTracker.isAgentOnline(10L, INBOX_ID)).thenReturn(true);
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, Integer.MAX_VALUE))
-                .thenReturn(List.of(c1, c2));
-
-        AllocationQueueStatus status = service.getQueueStatus(INBOX_ID);
-
-        assertEquals(INBOX_ID, status.getInboxId());
-        assertEquals(1, status.getAvailableAgents().size());
-        assertEquals(2, status.getUnassignedConversations().size());
-        assertEquals(2, status.getQueueLength());
+        assertThatThrownBy(() -> service.updateAvailability(TENANT, AGENT_A, Availability.AWAY))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
-    void getQueueStatus_emptyQueue() {
-        when(agentRepository.findAvailableAgentsByInbox(INBOX_ID)).thenReturn(List.of());
-        when(conversationRepository.findUnassignedByInbox(INBOX_ID, ConversationStatus.UNASSIGNED, Integer.MAX_VALUE))
-                .thenReturn(List.of());
+    void updateAvailability_knownAgent_succeeds() {
+        when(agents.updateAvailability(TENANT, AGENT_A, Availability.AWAY, AgentAssignmentService.ACTOR)).thenReturn(1);
 
-        AllocationQueueStatus status = service.getQueueStatus(INBOX_ID);
+        service.updateAvailability(TENANT, AGENT_A, Availability.AWAY);
 
-        assertEquals(0, status.getQueueLength());
-        assertTrue(status.getAvailableAgents().isEmpty());
+        verify(tenantSession).apply(TENANT);
     }
 }

@@ -67,7 +67,7 @@ class SecurityConfigTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/actuator/health,200", "/actuator/metrics,401"})
+    @CsvSource({"/actuator/health,200", "/actuator/metrics,401", "/anything-else,401"})
     void anonymousGetRequestsAreAuthorizedPerEndpoint(String path, int expectedStatus) throws Exception {
         assertThat(call(get(path)).getStatus()).isEqualTo(expectedStatus);
     }
