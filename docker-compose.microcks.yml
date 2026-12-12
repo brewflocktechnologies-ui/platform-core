@@ -9,7 +9,7 @@ services:
     image: quay.io/microcks/microcks-uber:latest
     container_name: microcks
     ports:
-      - "8585:8080"
+      - "127.0.0.1:8585:8080"
     extra_hosts:
       # Lets the container reach the app running on the host (already works on Docker Desktop for Windows).
       - "host.docker.internal:host-gateway"

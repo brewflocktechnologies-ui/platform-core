@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "platform-core",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}

@@ -1,0 +1,78 @@
+# platform-core-service
+
+Core API of the support platform: assigns conversations to agents per inbox. Spring Boot 4.1, Java 25, PostgreSQL, optional GraalVM native image.
+
+The service owns no infrastructure. The database comes from `DB/platform-db` and the gateway from `LOCAL`; both are separate stacks.
+
+## Run locally
+
+Prerequisites: JDK 25, Maven, Docker.
+
+```powershell
+# 1. Database (once per boot)
+cd E:\AGENTICAI-SUPPORT-PLATFORM\DB\platform-db
+docker compose up -d postgres
+
+# 2. Gateway (once per boot)
+cd E:\AGENTICAI-SUPPORT-PLATFORM\LOCAL
+docker compose up -d
+
+# 3. This service
+cd E:\AGENTICAI-SUPPORT-PLATFORM\BE\platform-core
+Copy-Item .env.example .env      # first time only, then fill DB_PASSWORD and ADMIN_PASSWORD
+mvn spring-boot:run -Plocal
+```
+
+| URL | What |
+|---|---|
+| http://api.platform.localhost/swagger-ui/index.html | Swagger UI |
+| http://api.platform.localhost/v3/api-docs | OpenAPI spec |
+| http://api.platform.localhost/actuator/health | Health (`/liveness`, `/readiness` below it) |
+| http://api.platform.localhost/bootui | BootUI developer console (`-Plocal` only) |
+| http://traefik.platform.localhost | Gateway dashboard |
+
+The database user is `platform_app`, created by `DB/platform-db/deploy/ops/bootstrap/roles.sql`. `DB_PASSWORD` in `.env` must be the password given to that script.
+
+To run the service as a container behind the same gateway instead: `docker compose up --build` (native image build, several minutes).
+
+## Configuration
+
+Everything environment-specific is an environment variable. Credentials have no default; the service does not start without them.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `DB_URL` | yes | | JDBC URL of the platform database |
+| `DB_USER` | yes | | Database user (`platform_app`) |
+| `DB_PASSWORD` | yes | | Its password |
+| `ADMIN_PASSWORD` | yes | | Password of the user guarding non-public actuator endpoints |
+| `ADMIN_USERNAME` | no | `admin` | That user's name |
+| `PORT` | no | `8080` | HTTP port |
+| `DB_SCHEMA` | no | `platform` | Schema Hibernate maps to |
+
+The `local` profile reads these from `.env` in the working directory. No other profile reads a file.
+
+## Test
+
+```powershell
+mvn test                                   # unit tests
+mvn test "-Dtest=AllocationServiceTest"    # one class
+mvn clean verify                           # unit + *IT tests (needs Docker and ..\..\DB\platform-db)
+```
+
+To call the API by hand, open the `BRUNO` folder as a collection in [Bruno](https://www.usebruno.com) and pick the `Local Gateway` or `Local Direct` environment.
+
+Coverage and SonarQube, k6 load tests and Microcks contract tests are described in `CLAUDE.md`.
+
+## Native image
+
+```powershell
+# JAVA_HOME must be a GraalVM 25 JDK
+mvn clean -Pnative native:compile -DskipTests
+.\target\platform-core-service.exe
+```
+
+The native binary takes the same environment variables; it does not read `.env`.
+
+## Known state
+
+The allocation API runs against the `platform.chat_*` tables. Every call needs the header `X-Tenant-Key` (for example `default-org`). The local database has tenants but no chat rows, so the endpoints answer with empty lists until platform-db provides demo data; the k6 and Microcks runs need that data. Queues, the outbox and token-based authentication are not built yet.

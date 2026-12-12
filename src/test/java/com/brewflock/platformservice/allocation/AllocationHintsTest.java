@@ -13,7 +13,7 @@ class AllocationHintsTest {
     @ValueSource(classes = {
             AllocationController.ErrorResponse.class,
             AllocationController.StatusUpdateResponse.class,
-            AllocationController.HeartbeatResponse.class,
+            AllocationController.UnassignResponse.class,
             AllocationController.AvailableAgentsResponse.class
     })
     void registersReflectionHintsForNestedControllerTypes(Class<?> type) {

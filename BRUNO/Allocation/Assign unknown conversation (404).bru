@@ -1,0 +1,21 @@
+meta {
+  name: Assign unknown conversation (404)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/allocation/assign?conversationId={{unknownId}}&agentId={{agentId}}
+  body: none
+  auth: none
+}
+
+params:query {
+  conversationId: {{unknownId}}
+  agentId: {{agentId}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.error: eq Conversation not found
+}

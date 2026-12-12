@@ -1,0 +1,26 @@
+meta {
+  name: Assign conversation
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/allocation/assign?conversationId={{conversationId}}&agentId={{agentId}}
+  body: none
+  auth: none
+}
+
+params:query {
+  conversationId: {{conversationId}}
+  agentId: {{agentId}}
+}
+
+docs {
+  Gives one conversation to a named agent. The agent may be ONLINE, AWAY or BUSY, must be a member of the conversation's inbox and must have free capacity.
+
+  - 200 `{"conversation_id", "agent_id", "success": true, "message"}`
+  - 404 if the conversation or agent does not exist in the tenant
+  - 400 if the conversation is already assigned or closed, the agent is not in the inbox, is OFFLINE, or is at capacity
+
+  Not repeatable: a second run returns 400 until the conversation is unassigned.
+}

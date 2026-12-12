@@ -1,236 +1,188 @@
 package com.brewflock.platformservice.allocation;
 
+import com.brewflock.platformservice.tenant.TenantSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AgentAssignmentServiceTest {
+    private static final UUID TENANT = UUID.randomUUID();
+    private static final UUID INBOX = UUID.randomUUID();
+    private static final UUID CONVERSATION = UUID.randomUUID();
+    private static final UUID AGENT = UUID.randomUUID();
 
-    private static final Long CONVERSATION_ID = 1L;
-    private static final Long AGENT_ID = 7L;
-    private static final Long INBOX_ID = 3L;
-
     @Mock
-    private ConversationRepository conversationRepository;
+    private ChatConversationRepository conversations;
     @Mock
-    private AgentRepository agentRepository;
+    private AgentProfileRepository agents;
     @Mock
-    private AgentAssignmentRepository assignmentRepository;
+    private InboxAgentRepository inboxAgents;
     @Mock
-    private RateLimiter rateLimiter;
+    private ConversationAssignmentRepository assignments;
+    @Mock
+    private TenantSession tenantSession;
     @Mock
     private ApplicationEventPublisher eventPublisher;
-
     @InjectMocks
     private AgentAssignmentService service;
 
-    private Conversation unassignedConversation() {
-        Conversation conversation = mock(Conversation.class);
-        when(conversation.getStatus()).thenReturn(ConversationStatus.UNASSIGNED);
-        when(conversationRepository.findByIdWithLock(CONVERSATION_ID)).thenReturn(Optional.of(conversation));
-        return conversation;
+    private static ChatConversation conversation(AssignmentStatus assignmentStatus, UUID assignedAgent) {
+        return new ChatConversation(CONVERSATION, TENANT, INBOX, ConversationStatus.OPEN, assignmentStatus,
+                assignedAgent, 0, Instant.now());
     }
 
-    private Agent agentWithStatus(AgentStatus status) {
-        Agent agent = mock(Agent.class);
-        when(agent.getStatus()).thenReturn(status);
-        when(agentRepository.findById(AGENT_ID)).thenReturn(Optional.of(agent));
-        return agent;
+    private void givenAssignableConversationAndMemberAgent(ChatConversation conversation) {
+        when(conversations.findForUpdate(TENANT, CONVERSATION)).thenReturn(Optional.of(conversation));
+        when(agents.existsByIdAndTenantId(AGENT, TENANT)).thenReturn(true);
+        when(inboxAgents.existsByTenantIdAndInboxIdAndAgentId(TENANT, INBOX, AGENT)).thenReturn(true);
     }
 
-    // ---------- assignConversation ----------
-
-    @Test
-    void assignsAnOnlineAgentAndMarksItBusy() {
-        Conversation conversation = unassignedConversation();
-        Agent agent = agentWithStatus(AgentStatus.ONLINE);
-        when(rateLimiter.isRateLimited(AGENT_ID)).thenReturn(false);
-
-        AssignmentResult result = service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID);
-
-        assertThat(result.isSuccess()).isTrue();
-        assertThat(result.getConversationId()).isEqualTo(CONVERSATION_ID);
-        assertThat(result.getAgentId()).isEqualTo(AGENT_ID);
-        assertThat(result.getMessage()).isEqualTo("Successfully assigned");
-
-        verify(conversation).setAgentId(AGENT_ID);
-        verify(conversation).setStatus(ConversationStatus.ASSIGNED);
-        verify(conversation).setAssignedAt(any(LocalDateTime.class));
-        verify(conversationRepository).save(conversation);
-
-        ArgumentCaptor<AgentAssignment> assignment = ArgumentCaptor.forClass(AgentAssignment.class);
-        verify(assignmentRepository).save(assignment.capture());
-        assertThat(assignment.getValue().getAgentId()).isEqualTo(AGENT_ID);
-        assertThat(assignment.getValue().getConversationId()).isEqualTo(CONVERSATION_ID);
-        assertThat(assignment.getValue().getInboxId()).isEqualTo(INBOX_ID);
-
-        verify(agent).setStatus(AgentStatus.BUSY);
-        verify(agent).setLastActivityAt(any(LocalDateTime.class));
-        verify(agentRepository).save(agent);
-        verify(rateLimiter).recordAssignment(AGENT_ID);
-
-        ArgumentCaptor<ConversationAssignedEvent> event = ArgumentCaptor.forClass(ConversationAssignedEvent.class);
-        verify(eventPublisher).publishEvent(event.capture());
-        assertThat(event.getValue().getConversationId()).isEqualTo(CONVERSATION_ID);
-        assertThat(event.getValue().getAgentId()).isEqualTo(AGENT_ID);
-        assertThat(event.getValue().getInboxId()).isEqualTo(INBOX_ID);
+    private void givenCapacity(int rowsUpdated) {
+        when(agents.claimCapacity(TENANT, AGENT, AgentAssignmentService.MANUAL, AgentAssignmentService.ACTOR))
+                .thenReturn(rowsUpdated);
     }
 
     @Test
-    void assigningToABusyAgentDoesNotChangeItsStatus() {
-        unassignedConversation();
-        Agent agent = agentWithStatus(AgentStatus.BUSY);
-        when(rateLimiter.isRateLimited(AGENT_ID)).thenReturn(false);
+    void assign_appliesTenantBeforeTouchingData() {
+        givenAssignableConversationAndMemberAgent(conversation(AssignmentStatus.UNASSIGNED, null));
+        givenCapacity(1);
 
-        AssignmentResult result = service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID);
+        service.assignConversation(TENANT, CONVERSATION, AGENT);
 
-        assertThat(result.isSuccess()).isTrue();
-        verify(agent, never()).setStatus(any(AgentStatus.class));
-        verify(agentRepository, never()).save(any(Agent.class));
-        verify(rateLimiter).recordAssignment(AGENT_ID);
+        InOrder order = inOrder(tenantSession, conversations);
+        order.verify(tenantSession).apply(TENANT);
+        order.verify(conversations).findForUpdate(TENANT, CONVERSATION);
     }
 
     @Test
-    void failsWhenTheConversationDoesNotExist() {
-        when(conversationRepository.findByIdWithLock(CONVERSATION_ID)).thenReturn(Optional.empty());
+    void assign_success_updatesConversationRecordsHistoryAndPublishesEvent() {
+        ChatConversation conversation = conversation(AssignmentStatus.UNASSIGNED, null);
+        givenAssignableConversationAndMemberAgent(conversation);
+        givenCapacity(1);
 
-        assertThatThrownBy(() -> service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Conversation not found: 1");
+        AssignmentResult result = service.assignConversation(TENANT, CONVERSATION, AGENT);
 
-        verifyNoInteractions(agentRepository, assignmentRepository, rateLimiter, eventPublisher);
+        assertThat(result.success()).isTrue();
+        assertThat(result.agentId()).isEqualTo(AGENT);
+        assertThat(conversation.getAssignedAgentId()).isEqualTo(AGENT);
+        assertThat(conversation.getAssignmentStatus()).isEqualTo(AssignmentStatus.ASSIGNED);
+
+        ArgumentCaptor<ConversationAssignment> saved = ArgumentCaptor.forClass(ConversationAssignment.class);
+        verify(assignments).save(saved.capture());
+        assertThat(saved.getValue().getTenantId()).isEqualTo(TENANT);
+        assertThat(saved.getValue().getConversationId()).isEqualTo(CONVERSATION);
+        assertThat(saved.getValue().getAgentId()).isEqualTo(AGENT);
+        assertThat(saved.getValue().getEndedAt()).isNull();
+        assertThat(saved.getValue().getCreatedBy()).isEqualTo(AgentAssignmentService.ACTOR);
+
+        verify(eventPublisher).publishEvent(new ConversationAssignedEvent(TENANT, CONVERSATION, AGENT, INBOX));
     }
 
     @Test
-    void failsWhenTheConversationIsAlreadyAssigned() {
-        Conversation conversation = mock(Conversation.class);
-        when(conversation.getStatus()).thenReturn(ConversationStatus.ASSIGNED);
-        when(conversationRepository.findByIdWithLock(CONVERSATION_ID)).thenReturn(Optional.of(conversation));
+    void assign_unknownConversation_isNotFound() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Conversation already assigned or not in unassigned state");
-
-        verifyNoInteractions(agentRepository, eventPublisher);
+        assertThatThrownBy(() -> service.assignConversation(TENANT, CONVERSATION, AGENT))
+                .isInstanceOf(ResourceNotFoundException.class).hasMessage("Conversation not found");
     }
 
     @Test
-    void failsWhenTheAgentDoesNotExist() {
-        unassignedConversation();
-        when(agentRepository.findById(AGENT_ID)).thenReturn(Optional.empty());
+    void assign_alreadyAssignedConversation_isRejectedWithoutTakingCapacity() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(conversation(AssignmentStatus.ASSIGNED, UUID.randomUUID())));
 
-        assertThatThrownBy(() -> service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Agent not found: 7");
-
-        verifyNoInteractions(rateLimiter, eventPublisher);
+        assertThatThrownBy(() -> service.assignConversation(TENANT, CONVERSATION, AGENT))
+                .isInstanceOf(AllocationException.class);
+        verify(agents, never()).claimCapacity(any(), any(), any(), any());
     }
 
     @Test
-    void failsWhenTheAgentIsOffline() {
-        unassignedConversation();
-        agentWithStatus(AgentStatus.OFFLINE);
+    void assign_unknownAgent_isNotFound() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(conversation(AssignmentStatus.UNASSIGNED, null)));
+        when(agents.existsByIdAndTenantId(AGENT, TENANT)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Agent is offline: 7");
-
-        verifyNoInteractions(rateLimiter, eventPublisher);
+        assertThatThrownBy(() -> service.assignConversation(TENANT, CONVERSATION, AGENT))
+                .isInstanceOf(ResourceNotFoundException.class).hasMessage("Agent not found");
     }
 
     @Test
-    void failsWhenTheAgentIsRateLimited() {
-        unassignedConversation();
-        agentWithStatus(AgentStatus.ONLINE);
-        when(rateLimiter.isRateLimited(AGENT_ID)).thenReturn(true);
+    void assign_agentNotInInbox_isRejected() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(conversation(AssignmentStatus.UNASSIGNED, null)));
+        when(agents.existsByIdAndTenantId(AGENT, TENANT)).thenReturn(true);
+        when(inboxAgents.existsByTenantIdAndInboxIdAndAgentId(TENANT, INBOX, AGENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.assignConversation(CONVERSATION_ID, AGENT_ID, INBOX_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Agent rate limit exceeded: 7");
-
-        verify(conversationRepository, never()).save(any(Conversation.class));
-        verify(assignmentRepository, never()).save(any(AgentAssignment.class));
-        verifyNoInteractions(eventPublisher);
-    }
-
-    // ---------- unassignConversation ----------
-
-    @Test
-    void unassignClosesTheOpenAssignmentAndResetsTheConversation() {
-        Conversation conversation = mock(Conversation.class);
-        when(conversation.getAgentId()).thenReturn(AGENT_ID);
-        when(conversationRepository.findById(CONVERSATION_ID)).thenReturn(Optional.of(conversation));
-        AgentAssignment open = new AgentAssignment();
-        when(assignmentRepository.findByConversationIdAndUnassignedAtIsNull(CONVERSATION_ID))
-                .thenReturn(Optional.of(open));
-
-        service.unassignConversation(CONVERSATION_ID);
-
-        assertThat(open.getUnassignedAt()).isNotNull();
-        verify(assignmentRepository).save(open);
-        verify(conversation).setAgentId(null);
-        verify(conversation).setStatus(ConversationStatus.UNASSIGNED);
-        verify(conversationRepository).save(conversation);
-
-        ArgumentCaptor<ConversationUnassignedEvent> event =
-                ArgumentCaptor.forClass(ConversationUnassignedEvent.class);
-        verify(eventPublisher).publishEvent(event.capture());
-        assertThat(event.getValue().getConversationId()).isEqualTo(CONVERSATION_ID);
+        assertThatThrownBy(() -> service.assignConversation(TENANT, CONVERSATION, AGENT))
+                .isInstanceOf(AllocationException.class).hasMessageContaining("not a member");
+        verify(agents, never()).claimCapacity(any(), any(), any(), any());
     }
 
     @Test
-    void unassignStillWorksWhenThereIsNoOpenAssignmentRecord() {
-        Conversation conversation = mock(Conversation.class);
-        when(conversation.getAgentId()).thenReturn(AGENT_ID);
-        when(conversationRepository.findById(CONVERSATION_ID)).thenReturn(Optional.of(conversation));
-        when(assignmentRepository.findByConversationIdAndUnassignedAtIsNull(CONVERSATION_ID))
-                .thenReturn(Optional.empty());
+    void assign_agentWithoutCapacity_isRejectedAndNothingIsWritten() {
+        ChatConversation conversation = conversation(AssignmentStatus.UNASSIGNED, null);
+        givenAssignableConversationAndMemberAgent(conversation);
+        givenCapacity(0);
 
-        service.unassignConversation(CONVERSATION_ID);
-
-        verify(assignmentRepository, never()).save(any(AgentAssignment.class));
-        verify(conversation).setStatus(ConversationStatus.UNASSIGNED);
-        verify(conversationRepository).save(conversation);
+        assertThatThrownBy(() -> service.assignConversation(TENANT, CONVERSATION, AGENT))
+                .isInstanceOf(AllocationException.class).hasMessageContaining("capacity");
+        assertThat(conversation.getAssignmentStatus()).isEqualTo(AssignmentStatus.UNASSIGNED);
+        verify(assignments, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
-    void unassignFailsWhenTheConversationDoesNotExist() {
-        when(conversationRepository.findById(CONVERSATION_ID)).thenReturn(Optional.empty());
+    void unassign_endsHistoryRowFreesCapacityAndPublishesEvent() {
+        ChatConversation conversation = conversation(AssignmentStatus.ASSIGNED, AGENT);
+        ConversationAssignment active = new ConversationAssignment(TENANT, CONVERSATION, AGENT, Instant.now(), "x");
+        when(conversations.findForUpdate(TENANT, CONVERSATION)).thenReturn(Optional.of(conversation));
+        when(assignments.findByTenantIdAndConversationIdAndEndedAtIsNull(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(active));
 
-        assertThatThrownBy(() -> service.unassignConversation(CONVERSATION_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Conversation not found: 1");
+        service.unassignConversation(TENANT, CONVERSATION, "agent left");
 
-        verifyNoInteractions(assignmentRepository, eventPublisher);
+        verify(tenantSession).apply(TENANT);
+        assertThat(active.getEndedAt()).isNotNull();
+        assertThat(active.getReason()).isEqualTo("agent left");
+        assertThat(conversation.getAssignedAgentId()).isNull();
+        assertThat(conversation.getAssignmentStatus()).isEqualTo(AssignmentStatus.UNASSIGNED);
+        verify(agents).releaseCapacity(TENANT, AGENT, AgentAssignmentService.ACTOR);
+        verify(eventPublisher).publishEvent(new ConversationUnassignedEvent(TENANT, CONVERSATION, AGENT));
     }
 
     @Test
-    void unassignFailsWhenTheConversationHasNoAgent() {
-        Conversation conversation = mock(Conversation.class);
-        when(conversation.getAgentId()).thenReturn(null);
-        when(conversationRepository.findById(CONVERSATION_ID)).thenReturn(Optional.of(conversation));
+    void unassign_conversationWithoutAgent_isRejected() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(conversation(AssignmentStatus.UNASSIGNED, null)));
 
-        assertThatThrownBy(() -> service.unassignConversation(CONVERSATION_ID))
-                .isInstanceOf(AllocationException.class)
-                .hasMessage("Conversation is not assigned");
+        assertThatThrownBy(() -> service.unassignConversation(TENANT, CONVERSATION, null))
+                .isInstanceOf(AllocationException.class).hasMessage("Conversation is not assigned");
+        verify(agents, never()).releaseCapacity(any(), any(), any());
+    }
 
-        verifyNoInteractions(assignmentRepository, eventPublisher);
+    @Test
+    void unassign_unknownConversation_isNotFound() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.unassignConversation(TENANT, CONVERSATION, null))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }
