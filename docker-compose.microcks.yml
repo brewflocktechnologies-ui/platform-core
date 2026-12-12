@@ -1,0 +1,15 @@
+# Microcks (all-in-one) for contract testing platform-core-service against its OpenAPI 3 spec.
+# Start:  docker compose -f docker-compose.microcks.yml up -d
+# UI:     http://localhost:8585
+# Stop:   docker compose -f docker-compose.microcks.yml down
+#
+# Port 8585 is used on the host because 8080 is already taken by Docker on this machine.
+services:
+  microcks:
+    image: quay.io/microcks/microcks-uber:latest
+    container_name: microcks
+    ports:
+      - "8585:8080"
+    extra_hosts:
+      # Lets the container reach the app running on the host (already works on Docker Desktop for Windows).
+      - "host.docker.internal:host-gateway"

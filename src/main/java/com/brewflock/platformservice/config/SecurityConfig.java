@@ -1,0 +1,137 @@
+package com.brewflock.platformservice.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.CrossOriginEmbedderPolicyHeaderWriter.CrossOriginEmbedderPolicy;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy;
+import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+
+@Configuration
+public class SecurityConfig {
+
+    // Strict policy for the JSON API: nothing may be loaded or framed
+    private static final String API_CSP =
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
+                    + "object-src 'none'; form-action 'none'";
+
+    // Relaxed policy ONLY for browser UIs that need their own scripts/styles/images:
+    // the BootUI developer console (dev profile) and the Swagger UI (OpenAPI docs).
+    // Still same-origin only: no third-party sources, no framing.
+    private static final String UI_CSP =
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                    + "img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+
+    private static final String PERMISSIONS_POLICY = "geolocation=(), microphone=(), camera=()";
+
+    /** BootUI developer console. Only matches when BootUI is on the classpath (dev profile). */
+    @Bean
+    @Order(1)
+    public SecurityFilterChain devConsoleSecurityChain(HttpSecurity http) {
+        http
+                .securityMatcher("/bootui", "/bootui/**")
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .csrf(csrf -> csrf.disable())
+                .headers(headers -> applyCommonHeaders(headers, UI_CSP));
+        return http.build();
+    }
+
+    /**
+     * OpenAPI docs: Swagger UI + the generated spec. Gets the relaxed UI policy so the page can render.
+     * Only the docs paths are matched, so the real API keeps the strict policy below.
+     * Switch it off (together with springdoc itself) in production with:
+     *   springdoc.swagger-ui.enabled=false
+     *   springdoc.api-docs.enabled=false
+     *   app.docs.enabled=false
+     * Read-only (GET) paths, so CSRF protection is left at its default (enabled).
+     */
+    @Bean
+    @Order(2)
+    @ConditionalOnProperty(name = "app.docs.enabled", havingValue = "true", matchIfMissing = true)
+    public SecurityFilterChain docsSecurityChain(HttpSecurity http) {
+        http
+                .securityMatcher("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .headers(headers -> applyCommonHeaders(headers, UI_CSP));
+        return http.build();
+    }
+
+    /** Everything else: the REST API and the actuator. */
+    @Bean
+    @Order(3)
+    public SecurityFilterChain apiSecurityChain(HttpSecurity http) {
+        http
+                // Stateless REST API: no cookie sessions, so CSRF protection is not needed for it
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/allocation/**", "/api/v1/**"))
+                .httpBasic(Customizer.withDefaults())
+                .authorizeHttpRequests(auth -> auth
+                        // Only the safe actuator endpoints are public
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        // Every other actuator endpoint requires authentication
+                        .requestMatchers("/actuator/**").authenticated()
+                        // Allow all allocation APIs
+                        .requestMatchers("/allocation/**").permitAll()
+                        // Existing API keeps working as before
+                        .anyRequest().permitAll())
+                .headers(headers -> {
+                    applyCommonHeaders(headers, API_CSP);
+                    applyCrossOriginHeaders(headers);
+                });
+        return http.build();
+    }
+
+    private void applyCommonHeaders(HeadersConfigurer<HttpSecurity> headers, String csp) {
+        headers
+                .frameOptions(frame -> frame.deny())
+                .contentSecurityPolicy(policy -> policy.policyDirectives(csp))
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", PERMISSIONS_POLICY));
+    }
+
+    // Browser isolation headers (Pentesting PT-A05-021, 022, 068). API chain only, so BootUI and Swagger UI are unaffected.
+    // Allow PATCH requests from same origin
+    private void applyCrossOriginHeaders(HeadersConfigurer<HttpSecurity> headers) {
+        headers
+                .crossOriginOpenerPolicy(policy -> policy.policy(CrossOriginOpenerPolicy.SAME_ORIGIN))
+                .crossOriginResourcePolicy(policy -> policy.policy(CrossOriginResourcePolicy.CROSS_ORIGIN))
+                .crossOriginEmbedderPolicy(policy -> policy.policy(CrossOriginEmbedderPolicy.REQUIRE_CORP));
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    /**
+     * Explicit user for protected actuator endpoints. Defining this bean stops Spring Boot from
+     * creating its auto-generated random password.
+     */
+    @Bean
+    public UserDetailsService userDetailsService(
+            PasswordEncoder passwordEncoder,
+            @Value("${app.security.admin.username:admin}") String username,
+            @Value("${app.security.admin.password:change-me-in-production}") String password) {
+        UserDetails admin = User.withUsername(username)
+                .password(passwordEncoder.encode(password))
+                .roles("ACTUATOR")
+                .build();
+        return new InMemoryUserDetailsManager(admin);
+    }
+}

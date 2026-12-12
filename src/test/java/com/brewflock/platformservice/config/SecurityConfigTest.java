@@ -1,0 +1,147 @@
+package com.brewflock.platformservice.config;
+
+import jakarta.servlet.Filter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+@SpringJUnitWebConfig(SecurityConfigTest.TestConfig.class)
+class SecurityConfigTest {
+
+    private static final String ADMIN_USER = "admin";
+    private static final String ADMIN_VALUE = "unit-test-value";
+    private static final String HEALTH_PATH = "/actuator/health";
+    private static final String OK = "ok";
+
+    @Autowired
+    private UserDetailsService userDetailsService;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private MockMvc mockMvc;
+
+    @DynamicPropertySource
+    static void adminProperties(DynamicPropertyRegistry registry) {
+        registry.add("app.security.admin.username", () -> ADMIN_USER);
+        registry.add("app.security.admin.password", () -> ADMIN_VALUE);
+    }
+
+    @BeforeEach
+    void setUp(WebApplicationContext context) {
+        mockMvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
+                .build();
+    }
+
+    private MockHttpServletResponse call(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request).andReturn().getResponse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/actuator/health,200", "/actuator/metrics,401"})
+    void anonymousGetRequestsAreAuthorizedPerEndpoint(String path, int expectedStatus) throws Exception {
+        assertThat(call(get(path)).getStatus()).isEqualTo(expectedStatus);
+    }
+
+    @Test
+    void adminCanReachProtectedActuatorEndpoints() throws Exception {
+        String credentials = ADMIN_USER + ":" + ADMIN_VALUE;
+        String header = "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
+
+        MockHttpServletResponse response = call(get("/actuator/metrics").header("Authorization", header));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/allocation/ping,200", "/open/ping,403", "/bootui/ping,200"})
+    void csrfProtectionIsOnlyRelaxedWhereIntended(String path, int expectedStatus) throws Exception {
+        assertThat(call(post(path)).getStatus()).isEqualTo(expectedStatus);
+    }
+
+    @Test
+    void apiResponsesCarryTheHardenedHeaders() throws Exception {
+        MockHttpServletResponse response = call(get(HEALTH_PATH));
+
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(response.getHeader("Permissions-Policy")).isEqualTo("geolocation=(), microphone=(), camera=()");
+        assertThat(response.getHeader("Cross-Origin-Opener-Policy")).isEqualTo("same-origin");
+        assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("cross-origin");
+        assertThat(response.getHeader("Cross-Origin-Embedder-Policy")).isEqualTo("require-corp");
+        assertThat(response.getHeader("Content-Security-Policy")).contains("default-src 'none'");
+    }
+
+    @Test
+    void devConsoleUsesTheRelaxedContentSecurityPolicy() throws Exception {
+        MockHttpServletResponse response = call(post("/bootui/ping"));
+
+        assertThat(response.getHeader("Content-Security-Policy")).contains("'unsafe-inline'");
+    }
+
+    @Test
+    void adminUserHasTheActuatorRoleAndAnEncodedPassword() {
+        UserDetails admin = userDetailsService.loadUserByUsername(ADMIN_USER);
+
+        assertThat(admin.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList())
+                .containsExactly("ROLE_ACTUATOR");
+        assertThat(admin.getPassword()).isNotEqualTo(ADMIN_VALUE);
+        assertThat(passwordEncoder.matches(ADMIN_VALUE, admin.getPassword())).isTrue();
+    }
+
+    @RestController
+    static class ProbeController {
+
+        @GetMapping({HEALTH_PATH, "/actuator/metrics"})
+        String read() {
+            return OK;
+        }
+
+        @PostMapping({"/allocation/ping", "/open/ping", "/bootui/ping"})
+        String write() {
+            return OK;
+        }
+    }
+
+    @Configuration
+    @EnableWebMvc
+    @EnableWebSecurity
+    @Import(SecurityConfig.class)
+    static class TestConfig {
+
+        @Bean
+        ProbeController probeController() {
+            return new ProbeController();
+        }
+    }
+}
