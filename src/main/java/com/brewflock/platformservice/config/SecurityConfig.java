@@ -96,7 +96,8 @@ public class SecurityConfig {
     /** Everything else: the REST API and the actuator. */
     @Bean
     @Order(4)
-    public SecurityFilterChain apiSecurityChain(HttpSecurity http) {
+    public SecurityFilterChain apiSecurityChain(HttpSecurity http,
+                                                @Value("${app.metrics.port:0}") int metricsPort) {
         http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // No exemptions: every write echoes the XSRF-TOKEN cookie in the X-XSRF-TOKEN header
@@ -107,6 +108,9 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // Only the safe actuator endpoints are public
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        // Prometheus, on the unpublished metrics port only (see TelemetryConfig)
+                        .requestMatchers(request -> metricsPort > 0 && request.getLocalPort() == metricsPort
+                                && "/actuator/prometheus".equals(request.getRequestURI())).permitAll()
                         // Every other actuator endpoint requires authentication
                         .requestMatchers("/actuator/**").authenticated()
                         // Allow all allocation APIs

@@ -2,15 +2,25 @@ package com.brewflock.platformservice.chat.internal;
 
 import com.brewflock.platformservice.PlatformDatabase;
 import com.brewflock.platformservice.tenant.TenantSession;
+import io.nats.client.Connection;
+import io.nats.client.Message;
+import io.nats.client.Nats;
+import io.nats.client.Subscription;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
+import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.TestSocketUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -46,6 +56,10 @@ import static org.awaitility.Awaitility.await;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 // Closes the application while its containers are still up; Testcontainers removes them when the JVM ends
 @DirtiesContext
+// Boot switches telemetry off in tests unless asked
+@AutoConfigureMetrics
+@AutoConfigureTracing
+@ExtendWith(OutputCaptureExtension.class)
 class ChatIT {
     private static final String API_KEY = "it-api-key";
     private static final String TOKEN_SECRET = "it-token-secret-long-enough-for-hs256-signing";
@@ -56,6 +70,7 @@ class ChatIT {
     private static JdbcTemplate admin;
     private static GenericContainer<?> nats;
     private static GenericContainer<?> centrifugo;
+    private static final int METRICS_PORT = TestSocketUtils.findAvailableTcpPort();
 
     @Autowired
     private Router router;
@@ -101,6 +116,7 @@ class ChatIT {
         registry.add("app.chat.centrifugo-token-secret", () -> TOKEN_SECRET);
         registry.add("app.chat.routing-delay-ms", () -> "200");
         registry.add("app.chat.relay-delay-ms", () -> "200");
+        registry.add("app.metrics.port", () -> METRICS_PORT);
     }
 
     @Test
@@ -394,7 +410,60 @@ class ChatIT {
                         "clientMessageId", UUID.randomUUID())).statusCode()).isEqualTo(400);
     }
 
+    // The relay runs later on another thread: the trace has to travel in the outbox row and the NATS headers
+    @Test
+    void theRequestsTraceFollowsItsEventThroughTheOutboxAndNats(CapturedOutput output) throws Exception {
+        Shop shop = shop();
+        Visitor visitor = start(shop, "Ana", "Hello");
+        String traceId = "0af7651916cd43dd8448eb211c80319c";
+        try (Connection connection = Nats.connect("nats://" + nats.getHost() + ":" + nats.getMappedPort(4222))) {
+            Subscription events = connection.subscribe("chat.events." + shop.tenant + ".>");
+            connection.flush(SOON);
+
+            HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                            + "/chat/visitor/conversations/" + visitor.conversation + "/messages"))
+                    .header("X-Tenant-Key", shop.key).header("X-Visitor-Token", visitor.token)
+                    .header("Cookie", "XSRF-TOKEN=it").header("X-XSRF-TOKEN", "it")
+                    .header("Content-Type", "application/json")
+                    .header("traceparent", "00-" + traceId + "-b7ad6b7169203331-01")
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(message("PRIVATE-TEXT-MARKER"))))
+                    .build();
+            ok(http.send(request, HttpResponse.BodyHandlers.ofString()));
+
+            await().atMost(SOON).untilAsserted(() -> {
+                Message event = events.nextMessage(Duration.ofSeconds(1));
+                assertThat(event).isNotNull();
+                assertThat(event.getHeaders().getFirst("traceparent")).contains(traceId);
+            });
+        }
+        await().atMost(SOON).until(() -> unprocessed(shop) == 0);
+        assertThat(output).doesNotContain("PRIVATE-TEXT-MARKER");
+    }
+
+    @Test
+    void metricsAreScrapedOnTheirOwnPortOnly() {
+        Shop shop = shop();
+        start(shop, "Ana", "Hello");
+        await().atMost(SOON).until(() -> unprocessed(shop) == 0);
+
+        await().atMost(SOON).untilAsserted(() -> {
+            HttpResponse<String> scrape = get("http://localhost:" + METRICS_PORT + "/actuator/prometheus");
+            assertThat(scrape.statusCode()).isEqualTo(200);
+            assertThat(scrape.body()).contains("http_server_requests_seconds_bucket", "jvm_memory_used_bytes",
+                    "hikaricp_connections_pending", "chat_event_publish_seconds_count", "chat_event_deliver_seconds_count");
+        });
+        assertThat(get("http://localhost:" + port + "/actuator/prometheus").statusCode()).isEqualTo(401);
+    }
+
     // ---- HTTP ----
+
+    private HttpResponse<String> get(String url) {
+        try {
+            return http.send(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofString());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private final class Shop {
         final UUID tenant = UUID.randomUUID();

@@ -1,6 +1,11 @@
 package com.brewflock.platformservice.chat.internal;
 
 import com.brewflock.platformservice.tenant.TenantSession;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.Kind;
+import io.micrometer.observation.transport.ReceiverContext;
+import io.micrometer.observation.transport.SenderContext;
 import io.nats.client.Connection;
 import io.nats.client.JetStreamApiException;
 import io.nats.client.JetStreamManagement;
@@ -13,6 +18,7 @@ import io.nats.client.api.AckPolicy;
 import io.nats.client.api.ConsumerConfiguration;
 import io.nats.client.api.StorageType;
 import io.nats.client.api.StreamConfiguration;
+import io.nats.client.impl.Headers;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +64,7 @@ class RealtimePipeline {
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     private final RestClient centrifugo;
+    private final ObservationRegistry observations;
 
     private final AtomicBoolean relaying = new AtomicBoolean();
     private Connection nats;
@@ -65,7 +72,8 @@ class RealtimePipeline {
     private boolean unavailable;
 
     RealtimePipeline(ChatProperties properties, ChatStore store, TenantSession tenantSession, ObjectMapper json,
-                     PlatformTransactionManager transactionManager) {
+                     PlatformTransactionManager transactionManager, ObservationRegistry observations) {
+        this.observations = observations;
         this.properties = properties;
         this.store = store;
         this.tenantSession = tenantSession;
@@ -74,7 +82,7 @@ class RealtimePipeline {
         var requests = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(TIMEOUT)
                 .version(HttpClient.Version.HTTP_1_1).build());
         requests.setReadTimeout(TIMEOUT);
-        this.centrifugo = RestClient.builder().requestFactory(requests).build();
+        this.centrifugo = RestClient.builder().requestFactory(requests).observationRegistry(observations).build();
     }
 
     // Fixed rate runs on its own thread, so a slow or absent NATS never holds up routing
@@ -114,8 +122,7 @@ class RealtimePipeline {
             for (ChatStore.OutboxRow row : store.lockPendingOutbox(tenant, BATCH)) {
                 try {
                     String subject = "chat.events." + tenant + "." + row.eventType().substring("chat.".length());
-                    nats.jetStream().publish(subject, row.payload().getBytes(StandardCharsets.UTF_8),
-                            PublishOptions.builder().messageId(row.id().toString()).streamTimeout(TIMEOUT).build());
+                    send(subject, row);
                     store.markPublished(tenant, row.id());
                 } catch (IOException | JetStreamApiException | RuntimeException e) {
                     long delay = Math.min(60, 1L << Math.min(row.attempts(), 6));
@@ -128,6 +135,36 @@ class RealtimePipeline {
                 }
             }
         });
+    }
+
+    /** Publishes one outbox row, continuing the trace of the request that wrote it. */
+    private void send(String subject, ChatStore.OutboxRow row) throws IOException, JetStreamApiException {
+        var stored = new ReceiverContext<JsonNode>(
+                (carrier, key) -> carrier.path(key).asString(null), Kind.CONSUMER);
+        stored.setCarrier(json.readTree(row.payload()));
+        Observation relay = Observation.createNotStarted("chat.event.relay", () -> stored, observations)
+                .lowCardinalityKeyValue("type", row.eventType());
+        relay.start();
+        try (Observation.Scope _ = relay.openScope()) {
+            var headers = new Headers();
+            var outgoing = new SenderContext<Headers>(
+                    (carrier, key, value) -> carrier.put(key, value), Kind.PRODUCER);
+            outgoing.setCarrier(headers);
+            Observation publish = Observation.createNotStarted("chat.event.publish", () -> outgoing, observations)
+                    .lowCardinalityKeyValue("type", row.eventType())
+                    .start();
+            try {
+                nats.jetStream().publish(subject, headers, row.payload().getBytes(StandardCharsets.UTF_8),
+                        PublishOptions.builder().messageId(row.id().toString()).streamTimeout(TIMEOUT).build());
+            } catch (IOException | JetStreamApiException | RuntimeException e) {
+                publish.error(e);
+                throw e;
+            } finally {
+                publish.stop();
+            }
+        } finally {
+            relay.stop();
+        }
     }
 
     /** Connects, declares the stream and durable consumer and starts consuming. jnats reconnects by itself. */
@@ -179,6 +216,14 @@ class RealtimePipeline {
     }
 
     private void deliver(Message message) {
+        var incoming = new ReceiverContext<Message>(
+                (carrier, key) -> carrier.hasHeaders() ? carrier.getHeaders().getFirst(key) : null, Kind.CONSUMER);
+        incoming.setCarrier(message);
+        Observation.createNotStarted("chat.event.deliver", () -> incoming, observations)
+                .observe(() -> forward(message));
+    }
+
+    private void forward(Message message) {
         UUID tenant;
         UUID eventId;
         ObjectNode event;
@@ -188,6 +233,7 @@ class RealtimePipeline {
             tenant = UUID.fromString(event.get("tenantId").asString());
             eventId = UUID.fromString(event.get("eventId").asString());
             channels = event.remove("channels").valueStream().map(JsonNode::asString).toList();
+            event.remove(List.of("traceparent", "tracestate"));
         } catch (RuntimeException e) {
             log.error("Discarding malformed event on {}: {}", message.getSubject(), e.toString());
             message.term();

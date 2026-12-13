@@ -8,7 +8,10 @@ RUN microdnf install -y tar gzip findutils \
 
 COPY pom.xml .
 COPY src ./src
-RUN mvn -Pnative native:compile -DskipTests
+# A native image decides which beans exist while it is built: without these the trace exporter is left out.
+# The address is a placeholder; OTLP_TRACES_ENDPOINT is read again when the container starts.
+RUN TRACING_EXPORT_ENABLED=true OTLP_TRACES_ENDPOINT=http://build.invalid:4318/v1/traces \
+    mvn -Pnative native:compile -DskipTests
 
 # Stage 2: runtime image
 FROM oraclelinux:9-slim

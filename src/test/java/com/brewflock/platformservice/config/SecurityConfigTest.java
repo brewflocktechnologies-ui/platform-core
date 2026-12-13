@@ -54,6 +54,7 @@ class SecurityConfigTest {
     static void adminProperties(DynamicPropertyRegistry registry) {
         registry.add("app.security.admin.username", () -> ADMIN_USER);
         registry.add("app.security.admin.password", () -> ADMIN_VALUE);
+        registry.add("app.metrics.port", () -> 9081);
     }
 
     @BeforeEach
@@ -81,6 +82,18 @@ class SecurityConfigTest {
         MockHttpServletResponse response = call(get("/actuator/metrics").header("Authorization", header));
 
         assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    // Prometheus scrapes without a password, but only through the unpublished metrics port
+    @ParameterizedTest
+    @CsvSource({"9081,/actuator/prometheus,200", "8081,/actuator/prometheus,401", "9081,/actuator/metrics,401"})
+    void metricsAreAnonymousOnlyOnTheMetricsPort(int port, String path, int expectedStatus) throws Exception {
+        var request = get(path).with(incoming -> {
+            incoming.setLocalPort(port);
+            return incoming;
+        });
+
+        assertThat(call(request).getStatus()).isEqualTo(expectedStatus);
     }
 
     // No path and no header exempts a write from the token
@@ -156,7 +169,7 @@ class SecurityConfigTest {
     @RestController
     static class ProbeController {
 
-        @GetMapping({HEALTH_PATH, "/actuator/metrics", "/simulator/page"})
+        @GetMapping({HEALTH_PATH, "/actuator/metrics", "/actuator/prometheus", "/simulator/page"})
         String read() {
             return OK;
         }

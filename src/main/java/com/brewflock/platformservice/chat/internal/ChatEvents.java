@@ -1,5 +1,9 @@
 package com.brewflock.platformservice.chat.internal;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.Kind;
+import io.micrometer.observation.transport.SenderContext;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,10 +22,12 @@ import java.util.UUID;
 class ChatEvents {
     private final ChatStore store;
     private final ObjectMapper json;
+    private final ObservationRegistry observations;
 
-    ChatEvents(ChatStore store, ObjectMapper json) {
+    ChatEvents(ChatStore store, ObjectMapper json, ObservationRegistry observations) {
         this.store = store;
         this.json = json;
+        this.observations = observations;
     }
 
     static String visitorChannel(UUID conversation) {
@@ -74,6 +80,12 @@ class ChatEvents {
         event.put("data", data);
         // Routing information for the consumer; removed before the event reaches a browser
         event.put("channels", channels);
-        store.insertOutbox(tenant, eventId, type, conversation, json.writeValueAsString(event));
+        // Starting the observation writes the caller's trace context into the event, for the relay to continue
+        var context = new SenderContext<Map<String, Object>>(
+                (carrier, key, value) -> carrier.put(key, value), Kind.PRODUCER);
+        context.setCarrier(event);
+        Observation.createNotStarted("chat.event.outbox", () -> context, observations)
+                .lowCardinalityKeyValue("type", type)
+                .observe(() -> store.insertOutbox(tenant, eventId, type, conversation, json.writeValueAsString(event)));
     }
 }
