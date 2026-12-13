@@ -1,0 +1,24 @@
+meta {
+  name: Visitor messages
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/chat/visitor/conversations/{{chatConversationId}}/messages
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Key: {{tenantKey}}
+  X-Visitor-Token: {{visitorToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Public messages. `after` is a sequence number, `limit` 1 to 200.
+}

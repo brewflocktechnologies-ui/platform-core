@@ -1,8 +1,7 @@
 # platform-core as a container behind the shared local gateway.
 #
-# Prerequisites (each is its own stack):
-#   DB/platform-db   docker compose up -d postgres     (database + network platform-db_platform-db-net)
-#   LOCAL            docker compose up -d              (Traefik + network platform-local)
+# Prerequisite, the local platform stack (database, Traefik, the two external networks):
+#   INFRA/platform-infra   docker compose up -d
 #
 # Start:  docker compose up --build
 # URL:    http://api.platform.localhost
@@ -23,6 +22,12 @@ services:
       DB_USER: ${DB_USER:?Set DB_USER in .env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      # Chat: NATS and Centrifugo from the gateway stack, on the shared network
+      NATS_URL: nats://platform-nats:4222
+      CENTRIFUGO_API_URL: http://platform-centrifugo:8000
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:-}
+      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET:-}
+      CHAT_LOCAL_IDENTITIES: ${CHAT_LOCAL_IDENTITIES:-false}
     networks:
       - platform-local
       - platform-db
@@ -31,25 +36,12 @@ services:
       - traefik.docker.network=platform-local
       - traefik.http.routers.platform-core.rule=Host(`api.platform.localhost`)
       - traefik.http.routers.platform-core.entrypoints=web
-      # Wins over the host-process route in deploy/local/traefik while this container is up.
+      # Wins over the host-process route in INFRA/platform-infra while this container is up.
       - traefik.http.routers.platform-core.priority=10
       - traefik.http.services.platform-core.loadbalancer.server.port=8080
       - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
       - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s
     restart: on-failure
-
-  sonarqube:
-    image: sonarqube:community
-    container_name: allocation-sonarqube
-    profiles: ["tools"]
-    ports:
-      - "127.0.0.1:9001:9000"
-    environment:
-      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
-    volumes:
-      - sonarqube_data:/opt/sonarqube/data
-      - sonarqube_extensions:/opt/sonarqube/extensions
-      - sonarqube_logs:/opt/sonarqube/logs
 
 networks:
   platform-local:
@@ -57,8 +49,3 @@ networks:
   platform-db:
     name: platform-db_platform-db-net
     external: true
-
-volumes:
-  sonarqube_data:
-  sonarqube_extensions:
-  sonarqube_logs:

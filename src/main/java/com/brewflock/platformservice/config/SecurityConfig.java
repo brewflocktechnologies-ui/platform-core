@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -46,7 +47,8 @@ public class SecurityConfig {
         http
                 .securityMatcher("/bootui", "/bootui/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                .csrf(csrf -> csrf.disable())
+                // The console sends the XSRF-TOKEN cookie back in a header on every write
+                .csrf(csrf -> csrf.spa())
                 .headers(headers -> applyCommonHeaders(headers, UI_CSP));
         return http.build();
     }
@@ -58,7 +60,7 @@ public class SecurityConfig {
      *   springdoc.swagger-ui.enabled=false
      *   springdoc.api-docs.enabled=false
      *   app.docs.enabled=false
-     * Read-only (GET) paths, so CSRF protection is left at its default (enabled).
+     * Loading the page sets the CSRF cookie that "Try it out" sends back on writes.
      */
     @Bean
     @Order(2)
@@ -66,28 +68,51 @@ public class SecurityConfig {
     public SecurityFilterChain docsSecurityChain(HttpSecurity http) {
         http
                 .securityMatcher("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")
+                .csrf(csrf -> csrf.spa())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .headers(headers -> applyCommonHeaders(headers, UI_CSP));
         return http.build();
     }
 
-    /** Everything else: the REST API and the actuator. */
+    /**
+     * Local browser simulators. Served only when app.chat.simulator-dir is set; without it the path
+     * answers 404. Scripts and WebSocket connections are limited to this origin.
+     */
     @Bean
     @Order(3)
+    public SecurityFilterChain simulatorSecurityChain(HttpSecurity http) {
+        http
+                .securityMatcher("/simulator/**")
+                // Loading a page hands the browser the token its API calls need
+                .csrf(csrf -> csrf.spa())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .headers(headers -> applyCommonHeaders(headers,
+                        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"));
+        return http.build();
+    }
+
+    /** Everything else: the REST API and the actuator. */
+    @Bean
+    @Order(4)
     public SecurityFilterChain apiSecurityChain(HttpSecurity http) {
         http
-                // Stateless REST API: no cookie sessions, so CSRF protection is not needed for it
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/allocation/**"))
+                // No exemptions: every write echoes the XSRF-TOKEN cookie in the X-XSRF-TOKEN header
+                .csrf(csrf -> csrf.spa())
                 .httpBasic(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
+                        // Rendering an error keeps its status; without this a 403 turns into a 401
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // Only the safe actuator endpoints are public
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         // Every other actuator endpoint requires authentication
                         .requestMatchers("/actuator/**").authenticated()
                         // Allow all allocation APIs
                         .requestMatchers("/allocation/**").permitAll()
+                        // Chat: visitors are anonymous by nature, agent calls are refused unless local identities are on
+                        .requestMatchers("/chat/**").permitAll()
                         // Nothing else is served. A new path must be opened here on purpose
                         .anyRequest().denyAll())
                 .headers(headers -> {

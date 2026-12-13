@@ -1,0 +1,24 @@
+meta {
+  name: Agent conversations
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/chat/agent/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Key: {{tenantKey}}
+  X-Agent-Id: {{agentId}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Conversations assigned to this agent. `limit` 1 to 100, default 100.
+}

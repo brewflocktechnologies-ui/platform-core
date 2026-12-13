@@ -1,6 +1,6 @@
 ---
 name: fifteen-factor-review
-description: Use when reviewing a change to platform-core before commit or PR, when touching application.properties, .env.example, Dockerfile, docker-compose.yml, pom.xml profiles or deploy/, when adding a setting, credential, port, file path, cache, scheduled job or background state, or when asked whether the service follows 12-factor or 15-factor practice.
+description: Use when reviewing a change to platform-core before commit or PR, when touching application.properties, .env.example, Dockerfile, docker-compose.yml, pom.xml profiles, when adding a setting, credential, port, file path, cache, scheduled job or background state, or when asked whether the service follows 12-factor or 15-factor practice.
 ---
 
 # Fifteen-factor review
@@ -29,7 +29,7 @@ Review the change, not the repo. Get it with `git status --short` and `git diff 
 
 These are local-development wiring, deliberately literal:
 
-- `docker-compose.yml`, `docker-compose.microcks.yml` and `deploy/local/`: container names, local host names, `PORT: "8080"`, `${DB_NAME:-mydb}`.
+- `docker-compose.yml`: container names, local host names, `PORT: "8080"`, `${DB_NAME:-mydb}`.
 - `.env.example`: non-secret local values (URL, user name, port). Secret values stay empty.
 - Non-secret defaults in `application.properties`: `${PORT:8080}`, `${DB_SCHEMA:platform}`, `${ADMIN_USERNAME:admin}`.
 

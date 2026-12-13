@@ -22,10 +22,10 @@ class ChatConversationTest {
             "PENDING,UNASSIGNED,true",
             "RESOLVED,UNASSIGNED,false",
             "CLOSED,UNASSIGNED,false",
-            "OPEN,QUEUED,false",
+            "OPEN,QUEUED,true",
             "OPEN,ASSIGNED,false"
     })
-    void isAssignable_onlyWhenOpenOrPendingAndUnassigned(ConversationStatus status, AssignmentStatus assignmentStatus,
+    void isAssignable_onlyWhenOpenOrPendingAndNotAssigned(ConversationStatus status, AssignmentStatus assignmentStatus,
                                                          boolean expected) {
         assertThat(conversation(status, assignmentStatus).isAssignable()).isEqualTo(expected);
     }

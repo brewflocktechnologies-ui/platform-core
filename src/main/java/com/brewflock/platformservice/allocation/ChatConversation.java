@@ -53,6 +53,7 @@ public class ChatConversation {
         // Required by JPA
     }
 
+    @SuppressWarnings("java:S107") // one argument per column; only tests build one
     public ChatConversation(UUID id, UUID tenantId, UUID inboxId, ConversationStatus status,
                             AssignmentStatus assignmentStatus, UUID assignedAgentId, int priority, Instant createdAt) {
         this.id = id;
@@ -76,15 +77,21 @@ public class ChatConversation {
     public long getVersion() { return version; }
     public String getUpdatedBy() { return updatedBy; }
 
-    /** Open or pending, and not yet assigned or queued. */
+    /** Open or pending, and no agent holds it yet. A queued conversation is assignable. */
     public boolean isAssignable() {
-        return assignmentStatus == AssignmentStatus.UNASSIGNED
+        return assignmentStatus != AssignmentStatus.ASSIGNED
                 && (status == ConversationStatus.OPEN || status == ConversationStatus.PENDING);
     }
 
     public void assignTo(UUID agentId, String updatedBy) {
         this.assignedAgentId = agentId;
         this.assignmentStatus = AssignmentStatus.ASSIGNED;
+        this.updatedBy = updatedBy;
+    }
+
+    /** Waiting in a queue for an agent. */
+    public void queue(String updatedBy) {
+        this.assignmentStatus = AssignmentStatus.QUEUED;
         this.updatedBy = updatedBy;
     }
 

@@ -1,11 +1,11 @@
 docs {
   # platform-core local API
 
-  Requests for the allocation API of `platform-core-service`, for local use only.
+  Requests for the allocation and chat APIs of `platform-core-service`, for local use only.
 
   ## Before you start
 
-  1. Start the database (`docker compose up -d postgres` in `DB\platform-db`) and the gateway (`docker compose up -d` in `LOCAL`).
+  1. Start the platform stack (`docker compose up -d` in `INFRA\platform-infra`).
   2. Start the app from the repo root: `mvn spring-boot:run -Plocal`.
   3. Pick an environment (top right):
      - **Local Gateway**: `http://api.platform.localhost`, through Traefik. Returns 503 for up to 10 seconds after the app starts, until the gateway's health check passes.
@@ -15,7 +15,7 @@ docs {
 
   | Variable | Meaning |
   |---|---|
-  | `tenantKey` | Sent as `X-Tenant-Key` on every request in the Allocation folder |
+  | `tenantKey` | Sent as `X-Tenant-Key` on every request in the Allocation and Chat folders |
   | `inboxId`, `agentId`, `conversationId` | Ids used by the requests |
   | `unknownId` | A uuid that matches nothing, for the 404 cases |
 
@@ -24,8 +24,23 @@ docs {
   ## Folders
 
   - **Allocation**: the six endpoints, in a sensible order to run.
+  - **Chat**: one conversation from first message to resolved. Sets `chatConversationId` and `visitorToken` itself.
   - **Tenant errors**: the 400 and 403 cases for the tenant header.
   - **Health and docs**: health probes, info and the OpenAPI spec.
 
   Requests that have a fixed outcome carry assertions, so "Run collection" doubles as a smoke test. `Assign`, `Unassign` and `Update agent status` have none: their result depends on the data.
+}
+
+script:pre-request {
+  // Every write needs the CSRF token: the XSRF-TOKEN cookie, repeated in a header
+  if (req.getMethod() !== 'GET') {
+    const jar = bru.cookies.jar();
+    const url = bru.interpolate('{{baseUrl}}/actuator/info');
+    let cookie = await jar.getCookie(url, 'XSRF-TOKEN');
+    if (!cookie) {
+      await bru.sendRequest({ url, method: 'GET' });
+      cookie = await jar.getCookie(url, 'XSRF-TOKEN');
+    }
+    if (cookie) req.setHeader('X-XSRF-TOKEN', cookie.value);
+  }
 }

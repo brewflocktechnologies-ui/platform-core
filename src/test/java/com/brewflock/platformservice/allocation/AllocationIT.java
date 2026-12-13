@@ -1,24 +1,20 @@
 package com.brewflock.platformservice.allocation;
 
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.AfterAll;
+import com.brewflock.platformservice.PlatformDatabase;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -28,7 +24,6 @@ import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Runs the allocation services against real PostgreSQL with the platform-db schema, connected as a
@@ -36,11 +31,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * skipped if the migration files are not found.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Closes the application while its containers are still up; Testcontainers removes them when the JVM ends
+@DirtiesContext
 class AllocationIT {
-    private static final String APP_ROLE = "platform_app";
-    private static final String APP_PASSWORD = "it-app-password";
 
-    private static PostgreSQLContainer postgres;
+    private static PlatformDatabase database;
     /** Superuser connection: bypasses row-level security, used to seed data and to check results. */
     private static JdbcTemplate admin;
 
@@ -56,42 +51,15 @@ class AllocationIT {
 
     @BeforeAll
     static void startDatabase() {
-        Path ddl = Path.of(System.getenv().getOrDefault("PLATFORM_DB_MIGRATIONS_DIR", "../../DB/platform-db/db/migrations"))
-                .resolve("ddl");
-        assumeTrue(Files.isDirectory(ddl),
-                "platform-db migrations not found at " + ddl.toAbsolutePath() + "; set PLATFORM_DB_MIGRATIONS_DIR");
-
-        postgres = new PostgreSQLContainer("postgres:18-alpine");
-        postgres.start();
-        // Only the ddl stream: platform-db versions ddl and dml separately and the numbers overlap.
-        Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .locations("filesystem:" + ddl.toAbsolutePath())
-                .load()
-                .migrate();
-
-        admin = new JdbcTemplate(
-                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
-        // Copy of the platform_app grants in platform-db's deploy/ops/bootstrap/roles.sql. That script
-        // uses psql variables and cannot run over JDBC. Keep the two in step.
-        admin.execute("CREATE ROLE " + APP_ROLE + " LOGIN PASSWORD '" + APP_PASSWORD + "'");
-        admin.execute("GRANT USAGE ON SCHEMA platform TO " + APP_ROLE);
-        admin.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA platform TO " + APP_ROLE);
-        admin.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA platform TO " + APP_ROLE);
-    }
-
-    @AfterAll
-    static void stopDatabase() {
-        if (postgres != null) {
-            postgres.stop();
-        }
+        database = PlatformDatabase.start();
+        admin = database.admin();
     }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> postgres.getJdbcUrl());
-        registry.add("spring.datasource.username", () -> APP_ROLE);
-        registry.add("spring.datasource.password", () -> APP_PASSWORD);
+        registry.add("spring.datasource.url", () -> database.container().getJdbcUrl());
+        registry.add("spring.datasource.username", () -> PlatformDatabase.APP_ROLE);
+        registry.add("spring.datasource.password", () -> PlatformDatabase.APP_PASSWORD);
         registry.add("app.security.admin.password", () -> "it-admin-password");
     }
 
@@ -230,7 +198,7 @@ class AllocationIT {
     private boolean tryAssign(UUID tenant, UUID conversation, UUID agent) {
         try {
             return assignmentService.assignConversation(tenant, conversation, agent).success();
-        } catch (AllocationException rejected) {
+        } catch (AllocationException _) {
             return false;
         }
     }

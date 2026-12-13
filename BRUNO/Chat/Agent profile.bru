@@ -1,0 +1,24 @@
+meta {
+  name: Agent profile
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/chat/agent/me
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Key: {{tenantKey}}
+  X-Agent-Id: {{agentId}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Availability and capacity of the agent in `X-Agent-Id`.
+}

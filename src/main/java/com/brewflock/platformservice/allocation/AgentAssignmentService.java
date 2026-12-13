@@ -9,9 +9,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The single write path for assignments. Three guards keep it correct under concurrency:
@@ -120,5 +125,49 @@ public class AgentAssignmentService {
         agents.releaseCapacity(tenantId, agentId, ACTOR);
 
         eventPublisher.publishEvent(new ConversationUnassignedEvent(tenantId, conversationId, agentId));
+    }
+
+    /**
+     * Records that a conversation without an agent is waiting in a queue. Goes through the entity, so
+     * that a change still pending in the same transaction does not overwrite it.
+     */
+    @Transactional
+    public void markQueued(UUID tenantId, UUID conversationId) {
+        tenantSession.apply(tenantId);
+        conversations.findForUpdate(tenantId, conversationId)
+                .filter(ChatConversation::isAssignable)
+                .ifPresent(conversation -> conversation.queue(ACTOR));
+    }
+
+    /**
+     * Gives a waiting conversation to the best free agent of its inbox: the lowest load, then the one
+     * assigned longest ago.
+     *
+     * @return the chosen agent, or empty if the conversation is no longer assignable or nobody is free
+     */
+    @Transactional
+    public Optional<UUID> autoAssign(UUID tenantId, UUID conversationId) {
+        tenantSession.apply(tenantId);
+
+        ChatConversation conversation = conversations.findForUpdate(tenantId, conversationId)
+                .filter(ChatConversation::isAssignable)
+                .orElse(null);
+        if (conversation == null) {
+            return Optional.empty();
+        }
+        List<AgentProfile> eligible = agents.lockAutoAssignable(tenantId, conversation.getInboxId());
+        if (eligible.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<UUID, Instant> lastAssigned = assignments
+                .lastAssignments(tenantId, eligible.stream().map(AgentProfile::getId).toList()).stream()
+                .collect(Collectors.toMap(LastAssignment::agentId, LastAssignment::assignedAt));
+        Comparator<AgentProfile> order = Comparator.comparingInt(AgentProfile::getActiveCount)
+                .thenComparing(agent -> lastAssigned.getOrDefault(agent.getId(), Instant.EPOCH));
+        return eligible.stream()
+                .sorted(order)
+                .map(AgentProfile::getId)
+                .filter(agentId -> tryAssign(conversation, agentId, AUTOMATIC))
+                .findFirst();
     }
 }
