@@ -1,23 +1,21 @@
 # platform-core-service
 
+> **Writes need a CSRF token.** Any `GET` sets the `XSRF-TOKEN` cookie; send its value in the `X-XSRF-TOKEN` header (with the cookie) on every POST, PUT, PATCH and DELETE, otherwise the answer is 403.
+
 Core API of the support platform: assigns conversations to agents per inbox. Spring Boot 4.1, Java 25, PostgreSQL, optional GraalVM native image.
 
-The service owns no infrastructure. The database comes from `DB/platform-db` and the gateway from `LOCAL`; both are separate stacks.
+The service owns no infrastructure. The database (schema from `DB/platform-db`), the gateway and everything else run from `INFRA/platform-infra`.
 
 ## Run locally
 
 Prerequisites: JDK 25, Maven, Docker.
 
 ```powershell
-# 1. Database (once per boot)
-cd E:\AGENTICAI-SUPPORT-PLATFORM\DB\platform-db
-docker compose up -d postgres
-
-# 2. Gateway (once per boot)
-cd E:\AGENTICAI-SUPPORT-PLATFORM\LOCAL
+# 1. Database, gateway, messaging and realtime (once per boot)
+cd E:\AGENTICAI-SUPPORT-PLATFORM\INFRA\platform-infra
 docker compose up -d
 
-# 3. This service
+# 2. This service
 cd E:\AGENTICAI-SUPPORT-PLATFORM\BE\platform-core
 Copy-Item .env.example .env      # first time only, then fill DB_PASSWORD and ADMIN_PASSWORD
 mvn spring-boot:run -Plocal

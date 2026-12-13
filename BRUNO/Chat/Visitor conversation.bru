@@ -1,0 +1,24 @@
+meta {
+  name: Visitor conversation
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/chat/visitor/conversations/{{chatConversationId}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-Key: {{tenantKey}}
+  X-Visitor-Token: {{visitorToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Status only: a visitor learns nothing about agents or internal notes.
+}

@@ -71,6 +71,8 @@ export function setup() {
         throw new Error(`App is not healthy at ${BASE_URL} (status ${health.status}). Start it first.`);
     }
 
+    const csrf = health.cookies['XSRF-TOKEN'][0].value;
+
     let agentIds = parseIds(__ENV.AGENT_IDS);
     if (agentIds.length === 0) {
         const res = http.get(`${BASE_URL}/allocation/available-agents?inboxId=${INBOX_ID}`, { headers: HEADERS });
@@ -83,7 +85,12 @@ export function setup() {
     if (agentIds.length === 0) {
         console.warn('No agents found: update-status calls are skipped. Set AGENT_IDS to include them.');
     }
-    return { agentIds };
+    return { agentIds, csrf };
+}
+
+// A write sends the CSRF token both as the cookie and as a header
+function write(csrf, endpoint) {
+    return { headers: { ...HEADERS, 'X-XSRF-TOKEN': csrf }, cookies: { 'XSRF-TOKEN': csrf }, tags: { endpoint } };
 }
 
 function pick(list) {
@@ -102,17 +109,17 @@ function getQueue() {
     check(res, { 'queue is 200': (r) => r.status === 200 });
 }
 
-function updateStatus(agentId) {
+function updateStatus(agentId, csrf) {
     const status = pick(['ONLINE', 'BUSY']);
     const res = http.post(
         `${BASE_URL}/allocation/update-status?agentId=${agentId}&status=${status}`, null,
-        { headers: HEADERS, tags: { endpoint: 'update-status' } });
+        write(csrf, 'update-status'));
     check(res, { 'update-status is 200': (r) => r.status === 200 });
 }
 
-function bulkAssign() {
+function bulkAssign(csrf) {
     const res = http.post(`${BASE_URL}/allocation/bulk-assign?inboxId=${INBOX_ID}&maxAssignments=10`, null,
-        { headers: HEADERS, tags: { endpoint: 'bulk-assign' } });
+        write(csrf, 'bulk-assign'));
     check(res, { 'bulk-assign is 200': (r) => r.status === 200 });
 }
 
@@ -125,9 +132,9 @@ export default function (data) {
     } else if (roll < 0.65) {
         group('read queue', getQueue);
     } else if (roll < 0.90 && hasAgents) {
-        group('agent status change', () => updateStatus(pick(data.agentIds)));
+        group('agent status change', () => updateStatus(pick(data.agentIds), data.csrf));
     } else {
-        group('bulk assign', bulkAssign);
+        group('bulk assign', () => bulkAssign(data.csrf));
     }
 
     sleep(Math.random() * 0.5 + 0.1);

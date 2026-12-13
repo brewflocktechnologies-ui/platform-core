@@ -46,7 +46,9 @@ class HeaderTenantResolverTest {
     @NullSource
     @ValueSource(strings = {"", "   "})
     void missingOrBlankHeader_isRequiredError(String key) {
-        assertThatThrownBy(() -> resolver.resolve(request(key))).isInstanceOf(TenantRequiredException.class);
+        MockHttpServletRequest request = request(key);
+
+        assertThatThrownBy(() -> resolver.resolve(request)).isInstanceOf(TenantRequiredException.class);
         verifyNoInteractions(tenantRepository);
     }
 
@@ -54,13 +56,17 @@ class HeaderTenantResolverTest {
     void unknownTenant_isNotAllowed() {
         when(tenantRepository.findByTenantKey("nobody")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> resolver.resolve(request("nobody"))).isInstanceOf(TenantNotAllowedException.class);
+        MockHttpServletRequest request = request("nobody");
+
+        assertThatThrownBy(() -> resolver.resolve(request)).isInstanceOf(TenantNotAllowedException.class);
     }
 
     @Test
     void inactiveTenant_isNotAllowed() {
         when(tenantRepository.findByTenantKey("acme")).thenReturn(Optional.of(new Tenant(TENANT_ID, "acme", "SUSPENDED")));
 
-        assertThatThrownBy(() -> resolver.resolve(request("acme"))).isInstanceOf(TenantNotAllowedException.class);
+        MockHttpServletRequest request = request("acme");
+
+        assertThatThrownBy(() -> resolver.resolve(request)).isInstanceOf(TenantNotAllowedException.class);
     }
 }

@@ -1,6 +1,7 @@
 package com.brewflock.platformservice.config;
 
 import jakarta.servlet.Filter;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -82,10 +83,34 @@ class SecurityConfigTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    // No path and no header exempts a write from the token
     @ParameterizedTest
-    @CsvSource({"/allocation/ping,200", "/open/ping,403", "/bootui/ping,200"})
-    void csrfProtectionIsOnlyRelaxedWhereIntended(String path, int expectedStatus) throws Exception {
-        assertThat(call(post(path)).getStatus()).isEqualTo(expectedStatus);
+    @CsvSource({"/allocation/ping", "/chat/ping", "/open/ping", "/bootui/ping"})
+    void aWriteWithoutACsrfTokenIsRefused(String path) throws Exception {
+        assertThat(call(post(path).header("X-Tenant-Key", "default-org")).getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/allocation/ping", "/chat/ping", "/bootui/ping"})
+    void aWriteWithAMatchingCsrfTokenIsAccepted(String path) throws Exception {
+        var request = post(path).cookie(new Cookie("XSRF-TOKEN", "token")).header("X-XSRF-TOKEN", "token");
+
+        assertThat(call(request).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void aWriteWithADifferentTokenInTheHeaderIsRefused() throws Exception {
+        var request = post("/allocation/ping").cookie(new Cookie("XSRF-TOKEN", "token"))
+                .header("X-XSRF-TOKEN", "guess");
+
+        assertThat(call(request).getStatus()).isEqualTo(403);
+    }
+
+    // Clients and the Swagger and simulator pages get their token from any read
+    @ParameterizedTest
+    @CsvSource({"/actuator/health", "/simulator/page"})
+    void aReadHandsOutTheCsrfCookie(String path) throws Exception {
+        assertThat(call(get(path)).getCookie("XSRF-TOKEN")).isNotNull();
     }
 
     @Test
@@ -100,6 +125,15 @@ class SecurityConfigTest {
         assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("cross-origin");
         assertThat(response.getHeader("Cross-Origin-Embedder-Policy")).isEqualTo("require-corp");
         assertThat(response.getHeader("Content-Security-Policy")).contains("default-src 'none'");
+    }
+
+    @Test
+    void simulatorPagesMayRunOnlyTheirOwnScripts() throws Exception {
+        MockHttpServletResponse response = call(get("/simulator/page"));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .contains("default-src 'self'").doesNotContain("unsafe-inline");
     }
 
     @Test
@@ -122,12 +156,12 @@ class SecurityConfigTest {
     @RestController
     static class ProbeController {
 
-        @GetMapping({HEALTH_PATH, "/actuator/metrics"})
+        @GetMapping({HEALTH_PATH, "/actuator/metrics", "/simulator/page"})
         String read() {
             return OK;
         }
 
-        @PostMapping({"/allocation/ping", "/open/ping", "/bootui/ping"})
+        @PostMapping({"/allocation/ping", "/chat/ping", "/open/ping", "/bootui/ping"})
         String write() {
             return OK;
         }

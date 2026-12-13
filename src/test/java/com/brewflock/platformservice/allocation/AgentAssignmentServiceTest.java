@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -184,5 +185,61 @@ class AgentAssignmentServiceTest {
 
         assertThatThrownBy(() -> service.unassignConversation(TENANT, CONVERSATION, null))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+    @Test
+    void unassign_withoutAnActiveHistoryRow_stillFreesCapacity() {
+        when(conversations.findForUpdate(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(conversation(AssignmentStatus.ASSIGNED, AGENT)));
+        when(assignments.findByTenantIdAndConversationIdAndEndedAtIsNull(TENANT, CONVERSATION))
+                .thenReturn(Optional.empty());
+
+        service.unassignConversation(TENANT, CONVERSATION, null);
+
+        verify(agents).releaseCapacity(TENANT, AGENT, AgentAssignmentService.ACTOR);
+    }
+
+    private void givenAutomaticCapacity() {
+        when(agents.claimCapacity(TENANT, AGENT, AgentAssignmentService.AUTOMATIC, AgentAssignmentService.ACTOR))
+                .thenReturn(1);
+    }
+
+
+    private static AgentProfile agent(UUID id, int active) {
+        return new AgentProfile(id, TENANT, UUID.randomUUID(), 5, active, Availability.ONLINE);
+    }
+
+    private void givenQueuedConversation(AgentProfile... eligible) {
+        when(conversations.findForUpdate(TENANT, CONVERSATION))
+                .thenReturn(Optional.of(conversation(AssignmentStatus.QUEUED, null)));
+        when(agents.lockAutoAssignable(TENANT, INBOX)).thenReturn(List.of(eligible));
+    }
+
+    @Test
+    void autoAssign_picksTheLeastLoadedAgent() {
+        UUID busy = UUID.randomUUID();
+        givenQueuedConversation(agent(busy, 3), agent(AGENT, 1));
+        givenAutomaticCapacity();
+
+        assertThat(service.autoAssign(TENANT, CONVERSATION)).contains(AGENT);
+    }
+
+    @Test
+    void autoAssign_equalLoad_goesToTheAgentAssignedLongestAgo() {
+        UUID recent = UUID.randomUUID();
+        givenQueuedConversation(agent(recent, 1), agent(AGENT, 1));
+        Instant now = Instant.now();
+        when(assignments.lastAssignments(TENANT, List.of(recent, AGENT))).thenReturn(List.of(
+                new LastAssignment(recent, now), new LastAssignment(AGENT, now.minusSeconds(60))));
+        givenAutomaticCapacity();
+
+        assertThat(service.autoAssign(TENANT, CONVERSATION)).contains(AGENT);
+    }
+
+    @Test
+    void autoAssign_noEligibleAgent_assignsNothing() {
+        givenQueuedConversation();
+
+        assertThat(service.autoAssign(TENANT, CONVERSATION)).isEmpty();
+        verify(agents, never()).claimCapacity(any(), any(), any(), any());
     }
 }

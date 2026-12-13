@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Customer simulator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Customer</h1>
+<p>Realtime: <span id="connection">disconnected</span></p>
+<p id="error" role="alert"></p>
+
+<form id="start">
+    <label>Tenant key <input id="tenant" value="default-org" required></label>
+    <label>Inbox id <input id="inbox" required></label>
+    <label>Your name <input id="name" value="Customer" required maxlength="100"></label>
+    <label>First message <input id="first" required maxlength="4000"></label>
+    <button>Start conversation</button>
+</form>
+
+<section id="chat" hidden>
+    <p>Conversation <code id="conversation"></code>: <strong id="state"></strong></p>
+    <ul id="messages" aria-live="polite"></ul>
+    <form id="send">
+        <label>Message <input id="text" required maxlength="4000" autocomplete="off"></label>
+        <button>Send</button>
+    </form>
+    <button id="reconnect" type="button">Reconnect</button>
+    <button id="leave" type="button">Forget conversation</button>
+</section>
+
+<script src="common.js"></script>
+<script src="client.js"></script>
+</body>
+</html>

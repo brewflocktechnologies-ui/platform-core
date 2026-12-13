@@ -22,7 +22,7 @@ Every `/allocation/**` endpoint acts for one tenant. Take it as a controller par
 7. **Never build absolute URLs from the request host or port.** The app sits behind Traefik; rely on `server.forward-headers-strategy` and relative links.
 8. **No in-memory state.** The service holds none, so several instances can run. State goes in Postgres.
 9. **Tests:** a Mockito unit test for the controller method (existing style, constructs the controller directly), a case in `AllocationIT` for anything that reads or writes the database, plus, for anything touching security, headers or status mapping, a MockMvc case in the style of `SecurityConfigTest`.
-10. **Refresh the checked-in spec** and commit it with the code. With the app running: `curl.exe -s -f http://api.platform.localhost/v3/api-docs -o openapi.json`. `.\microcks-import.ps1` does the same download and then uploads to Microcks; run it only when Microcks is up (`docker compose -f docker-compose.microcks.yml up -d`), otherwise it rewrites `openapi.json` and then exits with an error.
+10. **Refresh the checked-in spec** and commit it with the code. With the app running: `curl.exe -s -f http://api.platform.localhost/v3/api-docs -o openapi.json`. `.\microcks-import.ps1` does the same download and then uploads to Microcks; run it only when Microcks is up (`docker compose --profile tools up -d microcks` in `INFRA\platform-infra`), otherwise it rewrites `openapi.json` and then exits with an error.
 
 ## Verify
 

@@ -11,8 +11,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
-// Native image: records nested in AllocationController are registered by AllocationHints;
-// every other type that is written to or read from JSON must be listed here.
+// Native image: records nested in AllocationController are registered by AllocationHints.
+// Every other type that is written to or read from JSON must be listed here.
 @ImportRuntimeHints(AllocationHints.class)
 @SpringBootApplication
 @RegisterReflectionForBinding({

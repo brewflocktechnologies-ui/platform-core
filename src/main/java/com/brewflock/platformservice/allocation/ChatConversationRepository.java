@@ -17,7 +17,7 @@ public interface ChatConversationRepository extends Repository<ChatConversation,
     String ASSIGNABLE = """
             from ChatConversation c
             where c.tenantId = :tenantId and c.inboxId = :inboxId
-              and c.assignmentStatus = com.brewflock.platformservice.allocation.AssignmentStatus.UNASSIGNED
+              and c.assignmentStatus <> com.brewflock.platformservice.allocation.AssignmentStatus.ASSIGNED
               and c.status in (com.brewflock.platformservice.allocation.ConversationStatus.OPEN, com.brewflock.platformservice.allocation.ConversationStatus.PENDING)
             """;
 
