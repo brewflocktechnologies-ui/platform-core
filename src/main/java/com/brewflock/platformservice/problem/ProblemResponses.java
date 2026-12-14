@@ -1,6 +1,5 @@
-package com.brewflock.platformservice.tenancy.internal.web;
+package com.brewflock.platformservice.problem;
 
-import com.brewflock.platformservice.tenancy.internal.domain.TenancyException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -10,11 +9,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Errors as RFC 9457 problem details. The base class covers malformed and invalid requests. */
-@RestControllerAdvice(basePackageClasses = ProblemResponses.class)
+@RestControllerAdvice(basePackages = "com.brewflock.platformservice")
 class ProblemResponses extends ResponseEntityExceptionHandler {
 
-    @ExceptionHandler(TenancyException.class)
-    ProblemDetail tenancy(TenancyException e) {
+    @ExceptionHandler(DomainException.class)
+    ProblemDetail tenancy(DomainException e) {
         HttpStatus status = switch (e.kind()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;

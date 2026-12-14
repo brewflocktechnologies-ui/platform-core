@@ -1,0 +1,23 @@
+meta {
+  name: 38 Revoke the tenant membership
+  type: http
+  seq: 38
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/memberships/{{tenantMembership}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}

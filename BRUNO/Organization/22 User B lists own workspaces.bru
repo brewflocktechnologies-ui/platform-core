@@ -1,0 +1,24 @@
+meta {
+  name: 22 User B lists own workspaces
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me/workspaces
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 1
+}

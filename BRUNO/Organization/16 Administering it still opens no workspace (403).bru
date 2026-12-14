@@ -1,0 +1,23 @@
+meta {
+  name: 16 Administering it still opens no workspace (403)
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/context
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

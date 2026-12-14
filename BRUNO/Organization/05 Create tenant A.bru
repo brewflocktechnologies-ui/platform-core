@@ -1,0 +1,31 @@
+meta {
+  name: 05 Create tenant A
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{keyTenant}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "org-{{run}}", "name": "Bruno org", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("tenantId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

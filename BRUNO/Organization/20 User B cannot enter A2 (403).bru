@@ -1,0 +1,23 @@
+meta {
+  name: 20 User B cannot enter A2 (403)
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a2}}/context
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

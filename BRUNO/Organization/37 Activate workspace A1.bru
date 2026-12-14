@@ -1,0 +1,23 @@
+meta {
+  name: 37 Activate workspace A1
+  type: http
+  seq: 37
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/activate
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}

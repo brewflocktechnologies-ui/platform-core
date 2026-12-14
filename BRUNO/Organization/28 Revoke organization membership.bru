@@ -1,0 +1,23 @@
+meta {
+  name: 28 Revoke organization membership
+  type: http
+  seq: 28
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/organizations/{{org}}/memberships/{{orgMembership}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,329 @@
+openapi: 3.1.0
+info:
+  title: Platform Core API
+  version: 0.1.0
+  description: |
+    The contract (Phases 3 to 5). `TenancyIT` compares its paths, methods and parameter names with what the application serves.
+    Every call needs a Keycloak access token. Errors are RFC 9457 problem details (`application/problem+json`).
+    `/api/v1/tenants/**` needs the realm role `platform-admin`. `X-Tenant-ID` only selects a tenant: each call
+    verifies the caller's active membership and permission. Pages start at 0, at most 100 items.
+security:
+  - bearer: []
+paths:
+  /api/v1/me:
+    get:
+      summary: The signed-in platform user
+      responses: { "200": { description: "Identity", content: { application/json: { schema: { $ref: "#/components/schemas/Identity" } } } }, "401": { description: No valid token }, "403": { description: Account not active } }
+  /api/v1/me/tenants:
+    get:
+      summary: The caller's tenants
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items: tenantId, tenantKey, name, status, role; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/OwnTenant" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } } }
+  /api/v1/tenants:
+    post:
+      summary: Create a tenant with its first owner
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantKey, name, ownerUserId]
+              properties:
+                tenantKey: { type: string, pattern: "^[a-z][a-z0-9-]{2,62}$" }
+                name: { type: string, maxLength: 200 }
+                ownerUserId: { type: string, format: uuid }
+      responses:
+        "400": { description: Invalid request }
+        "201": { description: Created and active, content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }
+        "200": { description: The same request with the same key created it earlier, content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }
+        "400": { description: Invalid request }
+        "403": { description: Not a platform administrator }
+        "409": { description: Tenant key taken }
+        "422": { description: Unknown owner, or key reused for another request }
+  /api/v1/tenants/{tenantId}:
+    get:
+      parameters: [ { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses: { "200": { description: "Tenant", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "404": { description: No such tenant } }
+    patch:
+      summary: Rename
+      parameters: [ { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NameRequest" } } }
+      responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "Tenant", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "404": { description: No such tenant } }
+  /api/v1/tenants/{tenantId}/suspend:
+    post:
+      parameters: [ { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses: { "200": { description: "Suspended, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "409": { description: Not possible from this state } }
+  /api/v1/tenants/{tenantId}/activate:
+    post:
+      parameters: [ { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses: { "200": { description: "Active, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "409": { description: Not possible from this state } }
+  /api/v1/tenant:
+    get:
+      summary: The selected tenant (tenant.read)
+      parameters: [ { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } } ]
+      responses: { "200": { description: "Tenant", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "403": { description: "Not a member, or tenant not active" } }
+    patch:
+      summary: Rename (tenant.manage)
+      parameters: [ { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NameRequest" } } }
+      responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "Tenant", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "403": { description: Access denied } }
+  /api/v1/memberships:
+    get:
+      summary: Members (member.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items: id, userId, role, status; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/TenantMembership" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } } }
+    post:
+      summary: Add a member (member.manage; an owner needs tenant.manage). Repeating it changes nothing
+      parameters: [ { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, role]
+              properties:
+                userId: { type: string, format: uuid }
+                role: { type: string, enum: [OWNER, ADMIN, MEMBER] }
+      responses: { "400": { description: Invalid request }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/TenantMembership" } } } }, "403": { description: Access denied }, "409": { description: Already a member with another role }, "422": { description: Unknown or inactive user } }
+  /api/v1/memberships/{membershipId}:
+    patch:
+      summary: Change role
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoleRequest" } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/TenantMembership" } } } }, "404": { description: Not in this tenant }, "409": { description: Last owner, or not active } }
+    delete:
+      summary: Revoke. Repeating it changes nothing
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "Revoked membership", content: { application/json: { schema: { $ref: "#/components/schemas/TenantMembership" } } } }, "404": { description: Not in this tenant }, "409": { description: Last owner } }
+  /api/v1/organizations/{organizationId}:
+    get:
+      summary: The organization
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "organization", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    patch:
+      summary: Rename. Body name, at most 200
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NameRequest" } } }
+      responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "organization", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+  /api/v1/organizations/{organizationId}/suspend:
+    post:
+      summary: suspend. Decided from the level above; archiving is final
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "In that state, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "403": { description: Access denied }, "409": { description: Not possible from this state } }
+  /api/v1/organizations/{organizationId}/activate:
+    post:
+      summary: activate. Decided from the level above; archiving is final
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "In that state, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "403": { description: Access denied }, "409": { description: Not possible from this state } }
+  /api/v1/organizations/{organizationId}/archive:
+    post:
+      summary: archive. Decided from the level above; archiving is final
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "In that state, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "403": { description: Access denied }, "409": { description: Not possible from this state } }
+  /api/v1/organizations/{organizationId}/memberships:
+    get:
+      summary: Members, for those who manage them
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items, page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Member" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    post:
+      summary: Add by userId and role ADMIN or MEMBER. Repeating it changes nothing
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AddMemberRequest" } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }, "403": { description: Access denied }, "409": { description: "Other role already, or not active" }, "422": { description: Not a member of the level above } }
+  /api/v1/organizations/{organizationId}/memberships/{membershipId}:
+    patch:
+      summary: Change role
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoleRequest" } } }
+      responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    delete:
+      summary: Revoke, with the memberships of its workspaces
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "Revoked membership", content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+  /api/v1/workspaces/{workspaceId}:
+    get:
+      summary: The workspace
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "workspace", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    patch:
+      summary: Rename. Body name, at most 200
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NameRequest" } } }
+      responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "workspace", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+  /api/v1/workspaces/{workspaceId}/suspend:
+    post:
+      summary: suspend. Decided from the level above; archiving is final
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "In that state, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "403": { description: Access denied }, "409": { description: Not possible from this state } }
+  /api/v1/workspaces/{workspaceId}/activate:
+    post:
+      summary: activate. Decided from the level above; archiving is final
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "In that state, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "403": { description: Access denied }, "409": { description: Not possible from this state } }
+  /api/v1/workspaces/{workspaceId}/archive:
+    post:
+      summary: archive. Decided from the level above; archiving is final
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "In that state, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "403": { description: Access denied }, "409": { description: Not possible from this state } }
+  /api/v1/workspaces/{workspaceId}/memberships:
+    get:
+      summary: Members, for those who manage them
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items, page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Member" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    post:
+      summary: Add by userId and role ADMIN or MEMBER. Repeating it changes nothing
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AddMemberRequest" } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }, "403": { description: Access denied }, "409": { description: "Other role already, or not active" }, "422": { description: Not a member of the level above } }
+  /api/v1/workspaces/{workspaceId}/memberships/{membershipId}:
+    patch:
+      summary: Change role
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoleRequest" } } }
+      responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    delete:
+      summary: Revoke
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "Revoked membership", content: { application/json: { schema: { $ref: "#/components/schemas/Member" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+  /api/v1/organizations:
+    get:
+      summary: All for tenant-wide readers, otherwise the own ones
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items, page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Organization" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    post:
+      summary: Create (organization.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NameRequest" } } }
+      responses: { "400": { description: Invalid request }, "201": { description: "Created", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "200": { description: "The same request with the same key created it earlier", content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }, "403": { description: Access denied }, "409": { description: The parent is not active }, "422": { description: Key reused for another request } }
+  /api/v1/organizations/{organizationId}/workspaces:
+    get:
+      summary: Its workspaces, or the own ones
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items, page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Workspace" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+    post:
+      summary: Create a workspace (workspace.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 128 } }
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NameRequest" } } }
+      responses: { "400": { description: Invalid request }, "201": { description: "Created", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "200": { description: "The same request with the same key created it earlier", content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }, "403": { description: Access denied }, "409": { description: The parent is not active }, "422": { description: Key reused for another request } }
+  /api/v1/me/workspaces:
+    get:
+      summary: The caller's own workspaces in the tenant
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses: { "200": { description: "items, page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Workspace" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+  /api/v1/workspaces/{workspaceId}/context:
+    get:
+      summary: Enter the workspace; explicit active membership only
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "workspaceId, organizationId, userId, permissions", content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceContext" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+components:
+  schemas:
+    NameRequest: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 200 } } }
+    RoleRequest: { type: object, required: [role], properties: { role: { type: string, description: "ADMIN or MEMBER below the tenant; OWNER, ADMIN or MEMBER for it" } } }
+    AddMemberRequest: { type: object, required: [userId, role], properties: { userId: { type: string, format: uuid }, role: { type: string } } }
+    CreateTenantRequest: { type: object, required: [tenantKey, name, ownerUserId], properties: { tenantKey: { type: string, pattern: "^[a-z][a-z0-9-]{2,62}$" }, name: { type: string, minLength: 1, maxLength: 200 }, ownerUserId: { type: string, format: uuid } } }
+    Identity: { type: object, properties: { userId: { type: string, format: uuid }, displayName: { type: string }, email: { type: string }, status: { type: string } } }
+    OwnTenant: { type: object, properties: { tenantId: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, role: { type: string } } }
+    Tenant: { type: object, properties: { id: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } }
+    TenantMembership: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, revokedAt: { type: string, format: date-time } } }
+    Organization: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
+    Workspace: { type: object, properties: { id: { type: string, format: uuid }, organizationId: { type: string, format: uuid }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
+    Member: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
+    WorkspaceContext: { type: object, properties: { workspaceId: { type: string, format: uuid }, organizationId: { type: string, format: uuid }, userId: { type: string, format: uuid }, permissions: { type: array, items: { type: string } } } }
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }

@@ -1,0 +1,28 @@
+meta {
+  name: 15 Make user B an organization admin
+  type: http
+  seq: 15
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/organizations/{{org}}/memberships/{{orgMembership}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"role": "ADMIN"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.role: eq ADMIN
+}

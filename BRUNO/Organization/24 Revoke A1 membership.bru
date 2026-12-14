@@ -1,0 +1,24 @@
+meta {
+  name: 24 Revoke A1 membership
+  type: http
+  seq: 24
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/memberships/{{a1Membership}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq REVOKED
+}

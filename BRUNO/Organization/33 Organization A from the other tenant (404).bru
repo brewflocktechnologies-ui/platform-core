@@ -1,0 +1,23 @@
+meta {
+  name: 33 Organization A from the other tenant (404)
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{baseUrl}}/api/v1/organizations/{{org}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{otherTenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 404
+}

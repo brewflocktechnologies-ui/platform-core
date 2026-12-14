@@ -1,5 +1,7 @@
 package com.brewflock.platformservice.tenancy.internal.domain;
 
+import com.brewflock.platformservice.problem.DomainException;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,7 +19,7 @@ public record Membership(UUID id, UUID userId, MemberRole role, MembershipStatus
     /** Call before taking ownership away from this member. */
     public void requireAnotherOwner(long otherActiveOwners) {
         if (active() && owner() && otherActiveOwners == 0) {
-            throw new TenancyException(TenancyException.Kind.CONFLICT, "A tenant keeps at least one owner");
+            throw new DomainException(DomainException.Kind.CONFLICT, "A tenant keeps at least one owner");
         }
     }
 }

@@ -1,0 +1,27 @@
+meta {
+  name: 12 A workspace needs organization membership first (422)
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{userUserId}}", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 422
+}

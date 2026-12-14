@@ -1,0 +1,23 @@
+meta {
+  name: 31 The workspace does not come back by itself (403)
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/context
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}
