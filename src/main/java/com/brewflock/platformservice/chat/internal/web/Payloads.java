@@ -18,7 +18,9 @@ final class Payloads {
 
     // PostgreSQL text cannot hold U+0000
     static final String TEXT = "[^\\x00]*";
-    static final String NOT_BLANK_TEXT = "[^\\x00]*[^\\x00\\s][^\\x00]*";
+    // Possessive, so linear: whitespace, then the first visible character, then the rest. A pattern that may
+    // backtrack over that split takes quadratic time on a long body ending in U+0000
+    static final String NOT_BLANK_TEXT = "\\s*+[^\\x00\\s][^\\x00]*+";
     // scheme://host[:port] as a browser sends it in Origin: lower case, no path, no wildcard
     static final String ORIGIN = "https?://(\\[[0-9a-f:]+]|[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)(:[0-9]{1,5})?";
 

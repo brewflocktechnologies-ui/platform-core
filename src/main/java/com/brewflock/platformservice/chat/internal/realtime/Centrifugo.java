@@ -25,8 +25,8 @@ public class Centrifugo {
     public record Publication(String channel, Map<String, Object> data) {
     }
 
-    // Centrifugo's range for "do not reconnect"
-    private static final int REVOKED = 4500;
+    // Centrifugo's range for "reconnect": the client asks for a new token, and asking is where access is checked
+    private static final int REVOKED = 4000;
     private static final Logger LOG = LoggerFactory.getLogger(Centrifugo.class);
 
     private final String tokenSecret;

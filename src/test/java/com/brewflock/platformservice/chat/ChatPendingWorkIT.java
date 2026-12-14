@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.chat;
 
+import com.brewflock.platformservice.ApiClient.Person;
 import com.brewflock.platformservice.PlatformDatabase;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +43,35 @@ class ChatPendingWorkIT extends ChatAgentIT {
                 + "AND kind = 'DISPATCH' AND due_at IS NOT NULL", tenant)).isEqualTo(1);
         dispatcher.tick();
         assertThat(assignment(id)).isNotNull();
+    }
+
+    @Test
+    void workNobodyCanTakeIsNotDueAtOnceUntilAnAgentIsThere() {
+        String id = conversation(visitor());
+
+        dispatcher.tick();
+
+        assertThat(count("SELECT count(*) FROM platform.chat_pending_work WHERE tenant_id = ?::uuid "
+                + "AND kind = 'DISPATCH' AND due_at > now()", tenant)).isEqualTo(1);
+        // Arriving brings it forward, so the offer does not wait for the delay
+        agent(1);
+        dispatcher.tick();
+        assertThat(assignment(id)).isNotNull();
+    }
+
+    @Test
+    void acceptingAnOfferBringsTheBlockedWorkForward() {
+        Person agent = agent(3);
+        String first = conversation(visitor());
+        String second = conversation(visitor());
+        String offer = offered(first);
+        // One pending offer at a time: the second waits, and the pass that finds that out backs off
+        dispatcher.tick();
+        assertThat(assignment(second)).isNull();
+
+        ok(accept(agent, offer));
+
+        assertThat(offered(second)).isNotNull();
     }
 
     @Test

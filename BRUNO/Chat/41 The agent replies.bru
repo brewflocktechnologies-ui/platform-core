@@ -1,0 +1,32 @@
+meta {
+  name: 41 The agent replies
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/messages
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"clientMessageId": "{{reply}}", "body": "I am looking it up"}
+}
+
+script:pre-request {
+  bru.setVar("reply", bru.interpolate("{{$randomUUID}}"));
+}
+
+assert {
+  res.status: eq 201
+  res.body.seq: eq 2
+}

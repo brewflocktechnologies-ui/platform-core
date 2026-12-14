@@ -1,0 +1,21 @@
+meta {
+  name: 84 The revoked session is refused (401)
+  type: http
+  seq: 84
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 401
+  res.body.code: eq CHAT_SESSION_INVALID
+}

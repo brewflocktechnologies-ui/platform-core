@@ -1,0 +1,27 @@
+meta {
+  name: 50 Agent read cursor
+  type: http
+  seq: 50
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/read-cursor
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"lastReadSeq": 3}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,28 @@
+meta {
+  name: 02 Sign in as the agent
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{tokenUrl}}
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: platform-core
+  client_secret: {{process.env.PLATFORM_CORE_CLIENT_SECRET}}
+  username: dev@example.test
+  password: {{process.env.KEYCLOAK_TEST_USER_PASSWORD}}
+  scope: openid
+}
+
+script:post-response {
+  bru.setVar("agentToken", res.body.access_token);
+}
+
+assert {
+  res.status: eq 200
+}

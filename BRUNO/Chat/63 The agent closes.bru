@@ -1,0 +1,25 @@
+meta {
+  name: 63 The agent closes
+  type: http
+  seq: 63
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/close
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.lifecycle: eq CLOSED
+  res.body.closeReason: eq AGENT_CLOSED
+}

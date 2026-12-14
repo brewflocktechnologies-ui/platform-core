@@ -1,0 +1,27 @@
+meta {
+  name: 13 Add the admin to the workspace
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{adminUserId}}", "role": "ADMIN"}
+}
+
+assert {
+  res.status: eq 200
+}

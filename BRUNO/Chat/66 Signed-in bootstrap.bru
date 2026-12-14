@@ -1,0 +1,30 @@
+meta {
+  name: 66 Signed-in bootstrap
+  type: http
+  seq: 66
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/bootstrap
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{customerToken}}
+  Origin: http://chat-sim.platform.localhost
+}
+
+body:json {
+  {"widgetKey": "{{widgetKey}}"}
+}
+
+script:post-response {
+  bru.setVar("signedIn", res.body.sessionToken);
+  bru.setVar("contactId", res.body.contactId);
+}
+
+assert {
+  res.status: eq 201
+  res.body.authenticated: eq true
+}

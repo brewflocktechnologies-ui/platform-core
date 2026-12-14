@@ -1,0 +1,21 @@
+meta {
+  name: 64 Idempotency - the customer closes it again
+  type: http
+  seq: 64
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}/close
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.closeReason: eq AGENT_CLOSED
+}

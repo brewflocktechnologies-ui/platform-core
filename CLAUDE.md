@@ -56,7 +56,7 @@ Other tooling:
 
 - **Coverage + SonarQube**: `docker compose --profile tools up -d sonarqube` in `INFRA\platform-infra` (UI on `localhost:9001`), then `mvn clean verify -Pcoverage org.sonarsource.scanner.maven:sonar-maven-plugin:sonar "-Dsonar.token=<token>"`. JaCoCo only runs under `-Pcoverage`.
 - **Manual requests (Bruno)**: open the `BRUNO` folder as a collection. Environments `Local Gateway` and `Local Direct`. A new or changed endpoint needs its `.bru` file updated by hand.
-- **Running-platform checks** (`dev-tools/verification/`, stack and app up): `node dev-tools/verification/probe.mjs <report.json>` sends every operation requests it must refuse; `contract-check.mjs` compares those and Bruno JSON reports with `docs/openapi.yaml`; `reliability.mjs` stops and restarts each dependency. Keep reports outside the repo, they hold tokens.
+- **Running-platform checks** (`dev-tools/verification/`, stack and app up): `node dev-tools/verification/probe.mjs <report.json>` sends every operation requests it must refuse; `contract-check.mjs` compares those and Bruno JSON reports with `docs/openapi.yaml`; `reliability.mjs` stops and restarts each dependency. `chat-recovery.mjs` does the same around chat (NATS, Centrifugo, app, database) and checks its database invariants (`--invariants` for those alone). Keep reports outside the repo, they hold tokens.
 - **Contract test (Microcks)**: `docker compose --profile tools up -d microcks` in `INFRA\platform-infra` (UI on `localhost:8585`).
 
 ## Configuration
@@ -81,6 +81,7 @@ All of it is `chat.internal` (contract: `docs/openapi.yaml`). Customers use `/ap
 | Setting | Default | Meaning |
 |---|---|---|
 | `CHAT_SESSION_TTL` | `24h` | Lifetime of a customer session |
+| `CHAT_ANONYMOUS_LIMIT`, `CHAT_ANONYMOUS_WINDOW` | `100`, `1m` | New conversations anonymous visitors of one widget site may open per window; then 429 `CHAT_SITE_BUSY` |
 | `CHAT_STAFF_ORIGINS` | blank | Other browser origins (comma-separated) for the staff routes |
 | `CHAT_OFFER_TTL` | `30s` | How long an agent may answer an offer |
 | `CHAT_PRESENCE_LEASE` | `45s` | How long one heartbeat keeps an agent connected |
@@ -100,7 +101,7 @@ UPDATE platform.chat_outbox SET status = 'PENDING', attempts = 0, next_attempt_a
 UPDATE platform.chat_pending_work SET due_at = now() WHERE tenant_id = '<tenant>' AND kind = 'OUTBOX';
 ```
 
-**Realtime.** `RealtimeConsumer` maps each event to channels (`RealtimeRouting`) and sends it through Centrifugo's `/api/batch`; after 10 deliveries it is dropped and clients catch up over REST. `POST .../realtime/token` answers an HS256 token (5 min) whose `channels` claim subscribes the client server side: `chat:tenant:{t}:contact:{c}`, `...:agent:{user}`, `...:inbox:{inbox}`. Clients never subscribe themselves. Revoking a customer session and taking an agent out of an inbox disconnect the live connection (code 4500, best effort). The application starts and serves chat with NATS or Centrifugo down.
+**Realtime.** `RealtimeConsumer` maps each event to channels (`RealtimeRouting`) and sends it through Centrifugo's `/api/batch`; after 10 deliveries it is dropped and clients catch up over REST. `POST .../realtime/token` answers an HS256 token (5 min) whose `channels` claim subscribes the client server side: `chat:tenant:{t}:contact:{c}`, `...:agent:{user}`, `...:inbox:{inbox}`. Clients never subscribe themselves. Revoking a customer session and taking an agent out of an inbox disconnect the live connection (code 4000, so the client reconnects and asks for a new token, which checks access; best effort). The application starts and serves chat with NATS or Centrifugo down.
 
 ## Telemetry
 

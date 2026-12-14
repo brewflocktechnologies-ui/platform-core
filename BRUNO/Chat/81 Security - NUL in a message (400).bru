@@ -1,0 +1,24 @@
+meta {
+  name: 81 Security - NUL in a message (400)
+  type: http
+  seq: 81
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "7f1d1d8e-3f0a-4f57-9a0e-2f4f0c0c0003", "body": "a\u0000"}
+}
+
+assert {
+  res.status: eq 400
+}

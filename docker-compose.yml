@@ -31,6 +31,8 @@ services:
       UNLEASH_API_TOKEN: ${UNLEASH_API_TOKEN:-}
       # Chat
       CHAT_SESSION_TTL: ${CHAT_SESSION_TTL:-24h}
+      CHAT_ANONYMOUS_LIMIT: ${CHAT_ANONYMOUS_LIMIT:-100}
+      CHAT_ANONYMOUS_WINDOW: ${CHAT_ANONYMOUS_WINDOW:-1m}
       CHAT_STAFF_ORIGINS: ${CHAT_STAFF_ORIGINS:-}
       CHAT_OFFER_TTL: ${CHAT_OFFER_TTL:-30s}
       CHAT_PRESENCE_LEASE: ${CHAT_PRESENCE_LEASE:-45s}
@@ -65,6 +67,9 @@ services:
       - traefik.http.routers.platform-core.entrypoints=web
       # Wins over the host-process route in INFRA/platform-infra while this container is up.
       - traefik.http.routers.platform-core.priority=10
+      # Requests at most 64 KiB (413): no JSON of this API is larger, and validating a huge one costs CPU
+      - traefik.http.routers.platform-core.middlewares=platform-core-body
+      - traefik.http.middlewares.platform-core-body.buffering.maxRequestBodyBytes=65536
       - traefik.http.services.platform-core.loadbalancer.server.port=8080
       - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
       - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s

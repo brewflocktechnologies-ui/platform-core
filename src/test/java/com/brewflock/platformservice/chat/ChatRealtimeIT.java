@@ -155,12 +155,12 @@ class ChatRealtimeIT extends ChatEventsIT {
 
         assertThat(widget("POST", "/session/revoke", session, null).status()).isEqualTo(204);
         until(() -> { }, () -> customer.closed != 0);
-        assertThat(customer.closed).isEqualTo(4500);
+        assertThat(customer.closed).isEqualTo(4000);
         assertThat(staff.closed).isZero();
 
         join(agent, inbox, false);
         until(() -> { }, () -> staff.closed != 0);
-        assertThat(staff.closed).isEqualTo(4500);
+        assertThat(staff.closed).isEqualTo(4000);
         assertThat(ok(agentToken(agent)).body().get("channels"))
                 .isEqualTo(List.of("chat:tenant:" + tenant + ":agent:" + agent.userId()));
     }

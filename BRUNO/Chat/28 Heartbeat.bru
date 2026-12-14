@@ -1,0 +1,27 @@
+meta {
+  name: 28 Heartbeat
+  type: http
+  seq: 28
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/agents/me/sessions/{{clientSessionId}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+script:pre-request {
+  bru.setVar("clientSessionId", bru.interpolate("{{$randomUUID}}"));
+}
+
+assert {
+  res.status: eq 200
+}

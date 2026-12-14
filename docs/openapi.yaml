@@ -807,6 +807,7 @@ paths:
         "404": { description: "CHAT_WIDGET_NOT_AVAILABLE" }
         "409": { description: "CHAT_TOO_MANY_OPEN_CONVERSATIONS, CHAT_IDEMPOTENCY_CONFLICT or CHAT_BUSY" }
         "413": { description: "CHAT_MESSAGE_TOO_LARGE" }
+        "429": { description: "CHAT_SITE_BUSY: anonymous visitors of this site opened too many conversations just now" }
     get:
       summary: "The contact's conversations, newest message first"
       security: []

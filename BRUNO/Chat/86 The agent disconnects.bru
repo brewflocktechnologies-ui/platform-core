@@ -1,0 +1,23 @@
+meta {
+  name: 86 The agent disconnects
+  type: http
+  seq: 86
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/chat/agents/me/sessions/{{clientSessionId}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 204
+}

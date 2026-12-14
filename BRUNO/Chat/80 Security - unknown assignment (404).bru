@@ -1,0 +1,24 @@
+meta {
+  name: 80 Security - unknown assignment (404)
+  type: http
+  seq: 80
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/assignments/00000000-0000-4000-8000-000000000000/accept
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq CHAT_NOT_FOUND
+}

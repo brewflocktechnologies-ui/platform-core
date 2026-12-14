@@ -1,0 +1,28 @@
+meta {
+  name: 23 Enrol the agent
+  type: http
+  seq: 23
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/agents/{{agentUserId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"maxConcurrent": 3}
+}
+
+assert {
+  res.status: eq 200
+  res.body.maxConcurrent: eq 3
+}

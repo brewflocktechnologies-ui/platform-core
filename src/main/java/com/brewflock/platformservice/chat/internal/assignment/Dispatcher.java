@@ -17,6 +17,8 @@ public class Dispatcher {
 
     private static final int MAX_PER_TENANT = 20;
 
+    private enum Offer { MADE, NOTHING_WAITING, NO_AGENT }
+
     // One statement and SKIP LOCKED, so dispatchers never wait for, or deadlock on, each other's agents. The
     // last decliner goes last
     private static final String PICK = """
@@ -61,20 +63,30 @@ public class Dispatcher {
                         + "AND status = 'WAITING' AND next_attempt_at <= now()")
                 .param("tenant", tenantId).query(UUID.class).list());
         int offers = 0;
+        boolean blocked = false;
         for (UUID inboxId : inboxes) {
-            while (offers < MAX_PER_TENANT && scope.tenant(tenantId, () -> offerNext(tenantId, inboxId))) {
-                offers++;
+            Offer offer = Offer.MADE;
+            while (offers < MAX_PER_TENANT && offer == Offer.MADE) {
+                offer = scope.tenant(tenantId, () -> offerNext(tenantId, inboxId));
+                offers += offer == Offer.MADE ? 1 : 0;
             }
+            blocked |= offer == Offer.NO_AGENT;
         }
+        // Work nobody can take is not due again at once, or every tick would try it. A producer's note and an
+        // agent's heartbeat still bring it forward
+        String next = blocked && offers == 0
+                ? "SELECT greatest(min(next_attempt_at), clock_timestamp() + interval '2 seconds') "
+                + "FROM platform.chat_queue_entry WHERE tenant_id = :tenant AND status = 'WAITING' HAVING count(*) > 0"
+                : "SELECT min(next_attempt_at) FROM platform.chat_queue_entry "
+                + "WHERE tenant_id = :tenant AND status = 'WAITING'";
         scope.tenant(tenantId, () -> {
-            outbox.rearm(tenantId, "DISPATCH", "SELECT min(next_attempt_at) FROM platform.chat_queue_entry "
-                    + "WHERE tenant_id = :tenant AND status = 'WAITING'");
+            outbox.rearm(tenantId, "DISPATCH", next);
             return null;
         });
     }
 
-    /** One offer for the inbox's oldest due entry that no one else is working on; false when there is none. */
-    private boolean offerNext(UUID tenantId, UUID inboxId) {
+    /** One offer for the inbox's oldest due entry that no one else is working on. */
+    private Offer offerNext(UUID tenantId, UUID inboxId) {
         Entry entry = jdbc.sql("SELECT id, conversation_id, last_declined_user_id FROM platform.chat_queue_entry "
                         + "WHERE tenant_id = :tenant AND inbox_id = :inbox AND status = 'WAITING' "
                         + "AND next_attempt_at <= now() ORDER BY queued_at, id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED")
@@ -84,12 +96,12 @@ public class Dispatcher {
                         rs.getObject("last_declined_user_id", UUID.class)))
                 .optional().orElse(null);
         if (entry == null) {
-            return false;
+            return Offer.NOTHING_WAITING;
         }
         var conversation = store.lockConversation(tenantId, entry.conversationId());
         UUID agent = pick(tenantId, conversation.workspaceId(), inboxId, entry.lastDeclined());
         if (agent == null) {
-            return false;
+            return Offer.NO_AGENT;
         }
         // The condition again: whatever picked the agent, a slot is only taken while there is one
         AssignmentStore.one(jdbc.sql("UPDATE platform.chat_agent SET reserved_count = reserved_count + 1, "
@@ -112,7 +124,7 @@ public class Dispatcher {
         outbox.add(tenantId, entry.conversationId(), "assignment.offered", entry.id(), null, null);
         store.count("offered");
         outbox.due(tenantId, "OFFER_EXPIRY", "OUTBOX", "PRESENCE");
-        return true;
+        return Offer.MADE;
     }
 
     private UUID pick(UUID tenantId, UUID workspaceId, UUID inboxId, UUID lastDeclined) {

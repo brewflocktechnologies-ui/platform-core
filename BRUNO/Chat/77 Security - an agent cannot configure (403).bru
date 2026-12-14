@@ -1,0 +1,28 @@
+meta {
+  name: 77 Security - an agent cannot configure (403)
+  type: http
+  seq: 77
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"code": "mine", "name": "Mine"}
+}
+
+assert {
+  res.status: eq 403
+  res.body.code: eq CHAT_FORBIDDEN
+}

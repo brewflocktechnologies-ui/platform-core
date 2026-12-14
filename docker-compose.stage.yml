@@ -26,6 +26,9 @@ services:
       # Explicit: without it the priority is the rule's length, which would outrank the chat routers below
       - traefik.http.routers.platform-core.priority=10
       - traefik.http.routers.platform-core.tls.certresolver=le
+      # Requests at most 64 KiB (413). Keep in step with docker-compose.yml
+      - traefik.http.routers.platform-core.middlewares=platform-core-body
+      - traefik.http.middlewares.platform-core-body.buffering.maxRequestBodyBytes=65536
       - traefik.http.services.platform-core.loadbalancer.server.port=8080
       - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
       - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s

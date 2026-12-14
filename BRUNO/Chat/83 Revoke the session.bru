@@ -1,0 +1,20 @@
+meta {
+  name: 83 Revoke the session
+  type: http
+  seq: 83
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/session/revoke
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 204
+}

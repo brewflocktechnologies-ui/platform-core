@@ -1,0 +1,28 @@
+meta {
+  name: 32 Anonymous bootstrap
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/bootstrap
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+}
+
+body:json {
+  {"widgetKey": "{{widgetKey}}", "displayName": "Vera"}
+}
+
+script:post-response {
+  bru.setVar("visitor", res.body.sessionToken);
+}
+
+assert {
+  res.status: eq 201
+  res.body.authenticated: eq false
+}

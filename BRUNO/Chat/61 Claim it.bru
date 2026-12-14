@@ -1,0 +1,25 @@
+meta {
+  name: 61 Claim it
+  type: http
+  seq: 61
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/queue-entries/{{entryId}}/claim
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq ACTIVE
+  res.body.source: eq MANUAL_PICK
+}

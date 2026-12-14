@@ -1,0 +1,20 @@
+meta {
+  name: 33 Customer realtime token
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/realtime/token
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 200
+}

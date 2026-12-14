@@ -16,6 +16,7 @@ public enum ChatError {
     IDEMPOTENCY_CONFLICT(Kind.CONFLICT, "This clientMessageId was used for another message"),
     CONVERSATION_CLOSED(Kind.CONFLICT, "The conversation is closed"),
     TOO_MANY_OPEN_CONVERSATIONS(Kind.CONFLICT, "Too many open conversations"),
+    SITE_BUSY(Kind.RATE_LIMITED, "Too many new conversations here just now: try again shortly"),
     INBOX_CODE_TAKEN(Kind.CONFLICT, "The inbox code is taken"),
     BUSY(Kind.CONFLICT, "Changed by someone else: try again"),
     MESSAGE_TOO_LARGE(Kind.TOO_LARGE, "A message is at most 8192 bytes"),

@@ -1,0 +1,25 @@
+meta {
+  name: 49 Idempotency - a cursor never goes back
+  type: http
+  seq: 49
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}/read-cursor
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"lastReadSeq": 1}
+}
+
+assert {
+  res.status: eq 200
+  res.body.lastReadSeq: eq 3
+}

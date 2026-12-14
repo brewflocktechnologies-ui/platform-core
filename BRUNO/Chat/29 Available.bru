@@ -1,0 +1,29 @@
+meta {
+  name: 29 Available
+  type: http
+  seq: 29
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/agents/me/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"status": "AVAILABLE"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq AVAILABLE
+  res.body.connected: eq true
+}

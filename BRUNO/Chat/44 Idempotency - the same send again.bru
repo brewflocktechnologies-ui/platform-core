@@ -1,0 +1,25 @@
+meta {
+  name: 44 Idempotency - the same send again
+  type: http
+  seq: 44
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}/messages
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "{{second}}", "body": "Thank you"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.seq: eq 3
+}

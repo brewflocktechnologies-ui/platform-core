@@ -178,7 +178,8 @@ public class AssignmentService {
         store.handling(staff.tenantId(), conversationId, "HUMAN_ACTIVE");
         store.join(staff.tenantId(), staff.workspaceId(), conversationId, staff.userId());
         outbox.add(staff.tenantId(), conversationId, "assignment.accepted", entryId, null, null);
-        outbox.due(staff.tenantId(), "OUTBOX", "PRESENCE");
+        // Accepting frees a pending offer: whoever waits may now be offered
+        outbox.due(staff.tenantId(), "DISPATCH", "OUTBOX", "PRESENCE");
     }
 
     private <T> T agentOf(Jwt token, UUID tenantId, UUID workspaceId, java.util.function.Function<Staff, T> work) {

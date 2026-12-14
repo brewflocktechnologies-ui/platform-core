@@ -1,0 +1,23 @@
+meta {
+  name: 31 Agent realtime token
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/agents/me/realtime/token
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 200
+}

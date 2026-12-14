@@ -1,0 +1,28 @@
+meta {
+  name: 68 The signed-in customer opens a conversation
+  type: http
+  seq: 68
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{signedIn}}
+}
+
+body:json {
+  {"clientMessageId": "7f1d1d8e-3f0a-4f57-9a0e-2f4f0c0c0002", "body": "I was charged twice"}
+}
+
+script:post-response {
+  bru.setVar("secondConversation", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

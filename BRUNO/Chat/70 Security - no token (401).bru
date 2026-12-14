@@ -1,0 +1,19 @@
+meta {
+  name: 70 Security - no token (401)
+  type: http
+  seq: 70
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/agents/me
+  body: none
+  auth: none
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+assert {
+  res.status: eq 401
+}

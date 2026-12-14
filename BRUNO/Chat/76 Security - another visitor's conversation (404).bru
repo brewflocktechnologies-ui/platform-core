@@ -1,0 +1,21 @@
+meta {
+  name: 76 Security - another visitor's conversation (404)
+  type: http
+  seq: 76
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{signedIn}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq CHAT_NOT_FOUND
+}

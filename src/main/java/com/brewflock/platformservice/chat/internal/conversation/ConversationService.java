@@ -6,12 +6,14 @@ import com.brewflock.platformservice.chat.internal.ChatScope;
 import com.brewflock.platformservice.chat.internal.ChatScope.Staff;
 import com.brewflock.platformservice.chat.internal.ChatScope.Visitor;
 import com.brewflock.platformservice.chat.internal.events.Outbox;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
@@ -83,11 +85,17 @@ public class ConversationService {
     private final ChatScope scope;
     private final Outbox outbox;
     private final JdbcClient jdbc;
+    private final int anonymousLimit;
+    private final Duration anonymousWindow;
 
-    ConversationService(ChatScope scope, Outbox outbox, JdbcClient jdbc) {
+    ConversationService(ChatScope scope, Outbox outbox, JdbcClient jdbc,
+                        @Value("${app.chat.anonymous-limit:100}") int anonymousLimit,
+                        @Value("${app.chat.anonymous-window:1m}") Duration anonymousWindow) {
         this.scope = scope;
         this.outbox = outbox;
         this.jdbc = jdbc;
+        this.anonymousLimit = anonymousLimit;
+        this.anonymousWindow = anonymousWindow;
     }
 
     /** Opens a conversation with its first message and queues it, all or nothing. */
@@ -119,6 +127,7 @@ public class ConversationService {
             if (open >= MAX_OPEN) {
                 throw ChatError.TOO_MANY_OPEN_CONVERSATIONS.refuse();
             }
+            requireRoom(visitor);
 
             UUID id = jdbc.sql("INSERT INTO platform.chat_conversation (tenant_id, workspace_id, inbox_id, "
                             + "contact_id, handling_state, subject, last_message_seq) "
@@ -144,6 +153,32 @@ public class ConversationService {
             outbox.due(tenantId, "DISPATCH", "OUTBOX");
             return new Result<>(created, true);
         });
+    }
+
+    // Anyone on the internet can be a new visitor, so what anonymous ones may open is bounded per widget site.
+    // Signed-in customers are not. An anonymous contact only ever has sessions of one site.
+    // ponytail: counted, not locked, so creates running together can pass the limit by their number; lock the
+    // site row if it has to be exact
+    private void requireRoom(Visitor visitor) {
+        boolean full = jdbc.sql("""
+                        SELECT k.platform_user_id IS NULL AND (
+                            SELECT count(*) FROM platform.chat_conversation c
+                            JOIN platform.chat_contact o ON o.tenant_id = c.tenant_id AND o.id = c.contact_id
+                            WHERE c.tenant_id = k.tenant_id AND c.workspace_id = k.workspace_id
+                                AND o.platform_user_id IS NULL
+                                AND c.created_at > now() - make_interval(secs => :window)
+                                AND EXISTS (SELECT 1 FROM platform.chat_visitor_session s
+                                    JOIN platform.chat_visitor_session mine ON mine.tenant_id = s.tenant_id
+                                        AND mine.widget_site_id = s.widget_site_id AND mine.id = :session
+                                    WHERE s.tenant_id = c.tenant_id AND s.contact_id = c.contact_id)) >= :limit
+                        FROM platform.chat_contact k WHERE k.tenant_id = :tenant AND k.id = :contact
+                        """)
+                .param("tenant", visitor.tenantId()).param("contact", visitor.contactId())
+                .param("session", visitor.sessionId()).param("limit", anonymousLimit)
+                .param("window", anonymousWindow.toMillis() / 1000.0).query(Boolean.class).single();
+        if (full) {
+            throw ChatError.SITE_BUSY.refuse();
+        }
     }
 
     public List<Conversation> list(String session, String origin, int limit, UUID beforeId) {

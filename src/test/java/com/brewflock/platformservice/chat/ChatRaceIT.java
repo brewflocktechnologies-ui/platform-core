@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.TestPropertySource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,6 +22,8 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Commands that race for the same rows: one winner, counters change once. */
+// Its races open more conversations from one site than the flood limit allows
+@TestPropertySource(properties = "app.chat.anonymous-limit=100000")
 class ChatRaceIT extends ChatAgentIT {
 
     private static final int ITERATIONS = 100;

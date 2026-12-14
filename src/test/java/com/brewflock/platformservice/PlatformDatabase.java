@@ -40,7 +40,9 @@ public record PlatformDatabase(PostgreSQLContainer container, JdbcTemplate admin
         }
         assumeTrue(Files.isDirectory(ddl), missing);
 
-        var postgres = new PostgreSQLContainer("postgres:18-alpine");
+        // Every Spring context the run keeps cached holds its own pool
+        var postgres = new PostgreSQLContainer("postgres:18-alpine")
+                .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
         postgres.start();
         // Two streams with their own history, as platform-db's migrator has: ddl, then the reference data in dml.
         // The non-transactional lock lets a migration use CREATE INDEX CONCURRENTLY without deadlocking.

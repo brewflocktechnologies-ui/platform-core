@@ -1,0 +1,28 @@
+meta {
+  name: 60 The billing queue
+  type: http
+  seq: 60
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes/{{billingId}}/queue
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+script:post-response {
+  bru.setVar("entryId", res.body.items[0].id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 1
+}

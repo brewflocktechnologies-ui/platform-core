@@ -1,0 +1,21 @@
+meta {
+  name: 73 Security - another origin (403)
+  type: http
+  seq: 73
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://evil.example
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 403
+  res.body.code: eq CHAT_ORIGIN_NOT_ALLOWED
+}

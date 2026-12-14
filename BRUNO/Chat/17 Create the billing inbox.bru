@@ -1,0 +1,31 @@
+meta {
+  name: 17 Create the billing inbox
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"code": "billing", "name": "Billing"}
+}
+
+script:post-response {
+  bru.setVar("billingId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

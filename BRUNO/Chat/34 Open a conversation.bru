@@ -1,0 +1,33 @@
+meta {
+  name: 34 Open a conversation
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "{{firstMessage}}", "body": "My order has not arrived", "subject": "Order"}
+}
+
+script:pre-request {
+  bru.setVar("firstMessage", bru.interpolate("{{$randomUUID}}"));
+}
+
+script:post-response {
+  bru.setVar("conversationId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+  res.body.handlingState: eq QUEUED
+}

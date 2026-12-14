@@ -1,0 +1,33 @@
+meta {
+  name: 37 My offers
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/agents/me/offers
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+script:pre-request {
+  // The dispatcher offers within a tick
+  await bru.sleep(2500);
+}
+
+script:post-response {
+  bru.setVar("offerId", res.body.items[0].id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 1
+}

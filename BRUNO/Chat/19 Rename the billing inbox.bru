@@ -1,0 +1,28 @@
+meta {
+  name: 19 Rename the billing inbox
+  type: http
+  seq: 19
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes/{{billingId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Billing team"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.name: eq Billing team
+}

@@ -88,10 +88,14 @@ public class AgentService {
                         .param("user", userId).param("by", staff.userId().toString()).update();
             } else {
                 // Taking someone out never depends on their membership still being there
-                jdbc.sql("UPDATE platform.chat_agent_inbox SET enabled = false, updated_by = :by "
+                int left = jdbc.sql("UPDATE platform.chat_agent_inbox SET enabled = false, updated_by = :by "
                                 + "WHERE tenant_id = :tenant AND inbox_id = :inbox AND user_id = :user")
                         .param("by", staff.userId().toString()).param("tenant", tenantId).param("inbox", inboxId)
                         .param("user", userId).update();
+                // Never in this inbox: nothing about them is told and nothing is done to them
+                if (left == 0) {
+                    throw ChatError.NOT_FOUND.refuse();
+                }
             }
             return require(tenantId, workspaceId, userId);
         });
@@ -117,7 +121,9 @@ public class AgentService {
             jdbc.sql("UPDATE platform.chat_agent SET workforce_status = :status, version = version + 1 "
                             + "WHERE tenant_id = :tenant AND user_id = :user")
                     .param("status", status).param("tenant", tenantId).param("user", userId).update();
-            return own(tenantId, userId);
+            Agent agent = own(tenantId, userId);
+            outbox.due(tenantId, "DISPATCH");
+            return agent;
         });
     }
 
@@ -134,7 +140,8 @@ public class AgentService {
                     .param("tenant", tenantId).param("user", userId).param("session", clientSessionId)
                     .param("lease", lease.toMillis() / 1000.0)
                     .query((rs, i) -> rs.getObject(1, OffsetDateTime.class).toInstant()).single();
-            outbox.due(tenantId, "PRESENCE");
+            // They may be able to take what nobody could
+            outbox.due(tenantId, "DISPATCH", "PRESENCE");
             return new Lease(clientSessionId, expiresAt);
         });
     }

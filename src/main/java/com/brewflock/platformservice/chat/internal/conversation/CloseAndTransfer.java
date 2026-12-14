@@ -137,7 +137,12 @@ public class CloseAndTransfer {
             outbox.ended(tenantId, conversationId, "conversation.closed", held.queueEntryId(), held.agentUserId(),
                     held.id(), null);
         }
-        outbox.due(tenantId, "OUTBOX");
+        // A slot that just came free is there for whoever waits
+        if (held == null) {
+            outbox.due(tenantId, "OUTBOX");
+        } else {
+            outbox.due(tenantId, "DISPATCH", "OUTBOX");
+        }
     }
 
     private static boolean holds(Staff staff, Current current) {

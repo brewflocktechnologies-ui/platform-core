@@ -1,0 +1,24 @@
+meta {
+  name: 47 The agent reads the history
+  type: http
+  seq: 47
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/messages
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 3
+}

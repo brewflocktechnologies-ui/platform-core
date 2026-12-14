@@ -153,6 +153,18 @@ class ChatWorkforceIT extends ChatAgentIT {
         offered(later);
     }
 
+    @Test
+    void disablingAnInboxTheAgentIsNotInTellsAndDoesNothing() {
+        Person stranger = member(workspace, "MEMBER");
+        enrol(stranger, 1);
+
+        refused(staff("PUT", chat(workspace, "/inboxes/" + inbox + "/agents/" + stranger.userId()), owner,
+                "{\"enabled\":false}"), 404, "CHAT_NOT_FOUND");
+
+        assertThat(count("SELECT count(*) FROM platform.chat_agent_inbox WHERE user_id = ?::uuid",
+                stranger.userId())).isZero();
+    }
+
     private void expireSessions(Person agent, UUID keep) {
         admin.update("UPDATE platform.chat_agent_session SET lease_expires_at = now() - interval '1 second' "
                 + "WHERE tenant_id = ?::uuid AND user_id = ?::uuid AND client_session_id IS DISTINCT FROM ?::uuid",

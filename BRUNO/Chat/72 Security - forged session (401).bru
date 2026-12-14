@@ -1,0 +1,21 @@
+meta {
+  name: 72 Security - forged session (401)
+  type: http
+  seq: 72
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  X-Chat-Session: {{tenantId}}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  Origin: http://chat-sim.platform.localhost
+}
+
+assert {
+  res.status: eq 401
+  res.body.code: eq CHAT_SESSION_INVALID
+}
