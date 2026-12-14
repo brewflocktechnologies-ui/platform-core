@@ -10,7 +10,7 @@ The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its n
 
 | What | Folder | Owns |
 |---|---|---|
-| Database content | `DB\platform-db` | All schema (Flyway) and roles of database `mydb` |
+| Database content | `DB\platform-db` | All schema (Flyway) and roles of database `platform` |
 | Local stack | `INFRA\platform-infra` | Every local container: Postgres (`platform-db-local`), Traefik, NATS JetStream, Centrifugo, SonarQube, Microcks; Docker network `platform-local` |
 | This service | `BE\platform-core` | The app and its container |
 

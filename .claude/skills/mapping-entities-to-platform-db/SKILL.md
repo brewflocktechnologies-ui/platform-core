@@ -49,5 +49,5 @@ Add a case to `AllocationIT` for any new entity or query: it is the only test th
 ## Checking a mapping
 
 - Run once with the environment variable `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (not a committed change): startup fails on any table or column mismatch.
-- Inspect the real table: `docker exec platform-db-local psql -U postgres -d mydb -c "\d platform.chat_conversation"`.
+- Inspect the real table: `docker exec platform-db-local psql -U postgres -d platform -c "\d platform.chat_conversation"`.
 - The H2 context test cannot prove a Postgres mapping (no RLS, no `timestamptz`, no `CHECK`). Say so when reporting.
