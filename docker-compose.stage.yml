@@ -1,0 +1,27 @@
+# platform-core on the stage server, behind the gateway of INFRA/platform-infra's compose.stage.yaml. That stack
+# must be up with the profiles identity and flags. Values come from the server's .env:
+#   docker compose -f docker-compose.yml -f docker-compose.stage.yml up -d --no-build
+# The server .env needs APP_IMAGE, API_HOST, OIDC_ISSUER_URI, DB_USER, DB_PASSWORD, ADMIN_PASSWORD and
+# UNLEASH_API_TOKEN (without the token every flag silently keeps its default).
+# Not yet run against a real server.
+services:
+  app:
+    image: ${APP_IMAGE:?Set APP_IMAGE to the image built from this repository}
+    environment:
+      OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:?Set OIDC_ISSUER_URI, for example https://auth.example.com/realms/platform}
+      OIDC_JWKS_URI: http://platform-keycloak:8080/realms/platform/protocol/openid-connect/certs
+      # No monitoring stack on stage yet
+      TRACING_SAMPLE_RATE: "0"
+    networks: !override
+      - platform-local
+      - platform-db
+    labels: !override
+      - traefik.enable=true
+      - traefik.docker.network=platform-local
+      # The API only: no actuator, Swagger UI or console from the internet
+      - traefik.http.routers.platform-core.rule=Host(`${API_HOST:?Set API_HOST}`) && PathPrefix(`/api/`)
+      - traefik.http.routers.platform-core.entrypoints=websecure
+      - traefik.http.routers.platform-core.tls.certresolver=le
+      - traefik.http.services.platform-core.loadbalancer.server.port=8080
+      - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
+      - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s

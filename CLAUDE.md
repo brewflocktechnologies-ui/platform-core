@@ -52,6 +52,7 @@ Other tooling:
 
 - **Coverage + SonarQube**: `docker compose --profile tools up -d sonarqube` in `INFRA\platform-infra` (UI on `localhost:9001`), then `mvn clean verify -Pcoverage org.sonarsource.scanner.maven:sonar-maven-plugin:sonar "-Dsonar.token=<token>"`. JaCoCo only runs under `-Pcoverage`.
 - **Manual requests (Bruno)**: open the `BRUNO` folder as a collection. Environments `Local Gateway` and `Local Direct`. A new or changed endpoint needs its `.bru` file updated by hand.
+- **Running-platform checks** (`dev-tools/verification/`, stack and app up): `node dev-tools/verification/probe.mjs <report.json>` sends every operation requests it must refuse; `contract-check.mjs` compares those and Bruno JSON reports with `docs/openapi.yaml`; `reliability.mjs` stops and restarts each dependency. Keep reports outside the repo, they hold tokens.
 - **Contract test (Microcks)**: `docker compose --profile tools up -d microcks` in `INFRA\platform-infra` (UI on `localhost:8585`).
 
 ## Configuration

@@ -1,0 +1,24 @@
+meta {
+  name: 26 Set the Enterprise plan
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"plan": "ENTERPRISE", "status": "ACTIVE"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.plan: eq ENTERPRISE
+}

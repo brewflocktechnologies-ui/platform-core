@@ -1,0 +1,26 @@
+meta {
+  name: 27 Enterprise is entitled to every capability
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/entitlements
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.plan: eq ENTERPRISE
+}
+
+tests {
+  test("the plan includes every capability", function () {
+    expect(res.body.capabilities).to.include.members(["HUMAN_CHAT", "AI_CHAT", "AI_HANDOFF", "AUDIT_EXPORT", "SAML"]);
+  });
+}
