@@ -43,12 +43,10 @@ public record PlatformDatabase(PostgreSQLContainer container, JdbcTemplate admin
 
         var admin = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
-        // Copy of the platform_app grants in platform-db's deploy/ops/bootstrap/roles.sql. That script
-        // uses psql variables and cannot run over JDBC. Keep the two in step.
+        // As platform-db's deploy/ops/bootstrap/roles.sql does (it uses psql variables and cannot run over JDBC):
+        // platform_app is the login, and its table rights come from platform_app_rw, granted by the migrations.
         admin.execute("CREATE ROLE " + APP_ROLE + " LOGIN PASSWORD '" + APP_PASSWORD + "'");
-        admin.execute("GRANT USAGE ON SCHEMA platform TO " + APP_ROLE);
-        admin.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA platform TO " + APP_ROLE);
-        admin.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA platform TO " + APP_ROLE);
+        admin.execute("GRANT platform_app_rw TO " + APP_ROLE);
         shared = new PlatformDatabase(postgres, admin);
         return shared;
     }

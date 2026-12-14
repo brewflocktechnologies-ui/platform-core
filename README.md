@@ -45,6 +45,8 @@ Everything environment-specific is an environment variable. Credentials have no 
 | `ADMIN_PASSWORD` | yes | | Password of the user guarding non-public actuator endpoints |
 | `ADMIN_USERNAME` | no | `admin` | That user's name |
 | `PORT` | no | `8080` | HTTP port |
+| `OIDC_ISSUER_URI` | yes | | Issuer exactly as in the token |
+| `OIDC_JWKS_URI` | yes | | Where the signing keys are read |
 | `DB_SCHEMA` | no | `platform` | Schema Hibernate maps to |
 | `METRICS_PORT` | no | `0` (off) | Port where Prometheus reads `/actuator/prometheus` without a password; never route it |
 | `METRICS_ADDRESS` | no | all | Address that port listens on |
@@ -79,4 +81,6 @@ The native binary takes the same environment variables; it does not read `.env`.
 
 ## Known state
 
-A skeleton: security, OpenAPI, telemetry and health. There are no REST endpoints yet. Identity (Keycloak JWTs, `GET /api/v1/me`) is next.
+Identity only: `GET /api/v1/me` with a Keycloak access token returns the platform user, creating it on the first call. No tenants, permissions or chat yet.
+
+Signing in locally needs `docker compose --profile identity up -d` in `INFRA/platform-infra`; the `BRUNO` folder `Identity` does it end to end.

@@ -16,6 +16,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
@@ -72,6 +74,19 @@ class SecurityConfigTest {
     @CsvSource({"/actuator/health,200", "/actuator/metrics,401", "/anything-else,401"})
     void anonymousGetRequestsAreAuthorizedPerEndpoint(String path, int expectedStatus) throws Exception {
         assertThat(call(get(path)).getStatus()).isEqualTo(expectedStatus);
+    }
+
+    @Test
+    void theApiRefusesACallWithoutATokenAndIgnoresTheAdminPassword() throws Exception {
+        String basic = "Basic " + Base64.getEncoder()
+                .encodeToString((ADMIN_USER + ":" + ADMIN_VALUE).getBytes(StandardCharsets.UTF_8));
+
+        MockHttpServletResponse anonymous = call(get("/api/v1/me"));
+
+        assertThat(anonymous.getStatus()).isEqualTo(401);
+        assertThat(anonymous.getHeader("WWW-Authenticate")).startsWith("Bearer");
+        assertThat(anonymous.getContentAsString()).isEqualTo("{\"error\":\"A valid access token is required\"}");
+        assertThat(call(get("/api/v1/me").header("Authorization", basic)).getStatus()).isEqualTo(401);
     }
 
     @Test
@@ -176,6 +191,13 @@ class SecurityConfigTest {
     @EnableWebSecurity
     @Import(SecurityConfig.class)
     static class TestConfig {
+
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return token -> {
+                throw new BadJwtException("no token is valid here");
+            };
+        }
 
         @Bean
         ProbeController probeController() {

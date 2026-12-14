@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `platform-core-service`: the core API of a multi-tenant support SaaS platform. Spring Boot 4.1 / Java 25 / Spring Data JPA on PostgreSQL, built with Maven (no wrapper; use the system `mvn`). It is also compiled to a GraalVM native image, which constrains how code is written (see "Native image").
 
-Today it is a skeleton: the `config` package (security, OpenAPI, telemetry, `Allow`-header filter), with no REST endpoints, entities or domain modules. Next is identity (not written yet): OAuth2 resource server for Keycloak JWTs, mapping them to the global `platform_user` / `external_identity` tables, and `GET /api/v1/me`.
+Today it has two modules: `config` (security, OpenAPI, telemetry, `Allow`-header filter) and `identity` (Keycloak access tokens, the global `platform_user` / `external_identity` mapping, `GET /api/v1/me`). Tenancy, authorization and chat are later phases.
 
 The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its neighbours own the rest:
 
@@ -16,7 +16,7 @@ The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its n
 | Local stack | `INFRA\platform-infra` | Every local container (Postgres `platform-db-local`, Traefik, SonarQube, Microcks and the other shared services); Docker network `platform-local` |
 | This service | `BE\platform-core` | The app and its container |
 
-Repo skills in `.claude/skills/` cover the recurring work (`running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
+Repo skills in `.claude/skills/` cover the recurring work (`keycloak-jwt-security`, `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
 
 ## Commands
 
@@ -26,7 +26,7 @@ All commands are PowerShell, run from the repo root. Quote `-D` arguments, since
 mvn test                                              # unit tests only (Surefire)
 mvn test "-Dtest=SecurityConfigTest"                  # one test class
 mvn test "-Dtest=SecurityConfigTest#methodName"       # one test method
-mvn clean verify                                      # unit tests + *IT tests (Failsafe; none yet)
+mvn clean verify                                      # unit tests + *IT tests (Failsafe; needs Docker and platform-db)
 ```
 
 Run locally. The local stack must be up first (`docker compose up -d` in `INFRA\platform-infra`), and `.env` must exist (copy `.env.example`):
@@ -56,7 +56,7 @@ Other tooling:
 
 ## Configuration
 
-`application.properties` contains no environment-specific value except the default profile (below). Each one is a placeholder resolved from the environment: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD` (all required, no default, startup fails without them), plus `PORT` (8080), `DB_SCHEMA` (`platform`), `ADMIN_USERNAME` (`admin`) and `HIBERNATE_STATISTICS` (`false`; `.env.example` turns it on for local tuning) and the telemetry settings below.
+`application.properties` contains no environment-specific value except the default profile (below). Each one is a placeholder resolved from the environment: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD` (all required, no default, startup fails without them), plus `PORT` (8080), `DB_SCHEMA` (`platform`), `ADMIN_USERNAME` (`admin`) and `OIDC_ISSUER_URI`, `OIDC_JWKS_URI` (both required; the audience is fixed to `platform-core`), `HIBERNATE_STATISTICS` (`false`; `.env.example` turns it on for local tuning) and the telemetry settings below.
 
 `application.properties` sets `spring.profiles.active=local`, so `local` is the default profile everywhere unless `SPRING_PROFILES_ACTIVE` overrides it. `application-local.properties` does one thing: an optional import of `.env` from the working directory. That is why the app must be started from the repo root locally, and why a deployed environment should either have no `.env` in its working directory or set another profile. Docker Compose reads the same `.env` for variable substitution, but overrides `DB_URL` (container host name `platform-db-local`) and `PORT`. A new setting needs a placeholder in `application.properties` and a line in `.env.example`.
 
@@ -88,13 +88,13 @@ Tables use `uuid` ids and `timestamptz`; the audit column is `updated_by`. Tenan
 
 ## Architecture
 
-Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals. Today the only one is `config`.
+Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals. `identity` exposes `IdentityFacade` and `IdentityPrincipal`; the rest is in `identity.internal`.
 
 The service keeps no in-process state (no cache, counter or session), so several instances can run.
 
 ### Security
 
-`SecurityConfig` defines three ordered filter chains: `/bootui/**` (dev console), Swagger/OpenAPI paths (only when `app.docs.enabled=true`), and everything else. The last chain is stateless with HTTP Basic: health and info are `permitAll`, `/actuator/prometheus` is open on the metrics port only, other actuator endpoints require the in-memory `admin` user (password from `ADMIN_PASSWORD`), and every other path is `denyAll`, so a new path prefix (including `/api/**`) must be opened in `apiSecurityChain` on purpose. It sends a strict `default-src 'none'` CSP and the two UI chains a relaxed same-origin one, so a new browser-rendered path needs its own matcher or it will render blank. CSRF protection is on for every chain with no exemption (`csrf.spa()`): any read sets the `XSRF-TOKEN` cookie, and every POST, PUT, PATCH or DELETE must send it back in `X-XSRF-TOKEN`, or gets 403. A non-browser client may use any matching cookie and header pair. `AllowHeaderFilter` strips TRACE/TRACK from `Allow` headers.
+`SecurityConfig` defines four ordered filter chains: `/bootui/**` (dev console), Swagger/OpenAPI paths (only when `app.docs.enabled=true`), `/api/**`, and everything else. `/api/**` needs a Keycloak access token (signature, expiry, issuer, audience and `typ: Bearer`); 401 and 403 are `{"error": ...}`. Spring exempts bearer requests from CSRF. The last chain is stateless with HTTP Basic: health and info are `permitAll`, `/actuator/prometheus` is open on the metrics port only, other actuator endpoints require the in-memory `admin` user (password from `ADMIN_PASSWORD`), and every other path is `denyAll`, so a new path prefix outside `/api/**` must be opened in `apiSecurityChain` on purpose. It sends a strict `default-src 'none'` CSP and the two UI chains a relaxed same-origin one, so a new browser-rendered path needs its own matcher or it will render blank. CSRF protection is on for every chain with no exemption (`csrf.spa()`): any read sets the `XSRF-TOKEN` cookie, and every POST, PUT, PATCH or DELETE must send it back in `X-XSRF-TOKEN`, or gets 403. A non-browser client may use any matching cookie and header pair. `AllowHeaderFilter` strips TRACE/TRACK from `Allow` headers.
 
 ### Native image
 
@@ -106,6 +106,6 @@ Reflection is not free here. A JSON request or response type that Spring cannot 
 
 ## Tests
 
-`config` has unit tests (`SecurityConfigTest` runs the real filter chains with MockMvc). `PlatformServiceApplicationTests` is a wiring smoke test on the `test` profile (in-memory H2 with `create-drop`); H2 has no row-level security, so it proves nothing about a schema mapping.
+`IdentityIT` covers `/api/v1/me` on the real schema with a test signing key. `config` has unit tests (`SecurityConfigTest` runs the real filter chains with MockMvc). `PlatformServiceApplicationTests` is a wiring smoke test on the `test` profile (in-memory H2 with `create-drop`); H2 has no row-level security, so it proves nothing about a schema mapping.
 
-A mapping or query is proven only by an `*IT` test (`mvn verify`, needs Docker) on `PlatformDatabase`: a Postgres 18 Testcontainer with platform-db's `ddl` migrations from `PLATFORM_DB_MIGRATIONS_DIR` (default `../../DB/platform-db/db/migrations`), skipped when that directory is missing. No `*IT` uses it yet. It grants `platform_app` every table, wider than the real per-table grants, so it will not catch a missing grant.
+A mapping or query is proven only by an `*IT` test (`mvn verify`, needs Docker) on `PlatformDatabase`: a Postgres 18 Testcontainer with platform-db's `ddl` migrations from `PLATFORM_DB_MIGRATIONS_DIR` (default `../../DB/platform-db/db/migrations`), skipped when that directory is missing. Like `roles.sql`, it makes `platform_app` a member of `platform_app_rw`, so grants are the real ones.

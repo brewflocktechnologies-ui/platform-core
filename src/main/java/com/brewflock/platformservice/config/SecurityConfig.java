@@ -1,11 +1,16 @@
 package com.brewflock.platformservice.config;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
@@ -22,6 +27,8 @@ import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHe
 import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
+
+import java.io.IOException;
 
 @Configuration
 public class SecurityConfig {
@@ -75,9 +82,54 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Everything else: the REST API and the actuator. */
+    /**
+     * The REST API: stateless, a Keycloak access token on every call. Signature, expiry, issuer, audience and
+     * token type are checked by the decoder. CSRF stays on for cookie-style requests; Spring exempts
+     * requests that carry a bearer token.
+     */
     @Bean
     @Order(3)
+    public SecurityFilterChain restApiSecurityChain(HttpSecurity http) {
+        var bearerChallenge = new BearerTokenAuthenticationEntryPoint();
+        AuthenticationEntryPoint unauthenticated = (request, response, failure) -> {
+            // Sets the status and the WWW-Authenticate header
+            bearerChallenge.commence(request, response, failure);
+            writeError(response, "A valid access token is required");
+        };
+        AccessDeniedHandler forbidden = (request, response, failure) -> {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            writeError(response, "Access denied");
+        };
+        http
+                .securityMatcher("/api/**")
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.spa())
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(server -> server
+                        .jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(unauthenticated)
+                        .accessDeniedHandler(forbidden))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(unauthenticated)
+                        .accessDeniedHandler(forbidden))
+                .headers(headers -> {
+                    applyCommonHeaders(headers, API_CSP);
+                    applyCrossOriginHeaders(headers);
+                });
+        return http.build();
+    }
+
+    // The messages are constants: nothing from the request or the token is echoed
+    private static void writeError(HttpServletResponse response, String message) throws IOException {
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("{\"error\":\"" + message + "\"}");
+    }
+
+    /** Everything else: the actuator. */
+    @Bean
+    @Order(4)
     public SecurityFilterChain apiSecurityChain(HttpSecurity http,
                                                 @Value("${app.metrics.port:0}") int metricsPort) {
         http

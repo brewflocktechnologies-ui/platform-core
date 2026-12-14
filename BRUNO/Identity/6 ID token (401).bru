@@ -1,0 +1,19 @@
+meta {
+  name: 6 ID token (401)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{idToken}}
+}
+
+assert {
+  res.status: eq 401
+}
