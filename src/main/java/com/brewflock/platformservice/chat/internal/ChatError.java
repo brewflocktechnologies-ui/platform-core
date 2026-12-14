@@ -26,7 +26,8 @@ public enum ChatError {
     CAPACITY_UNAVAILABLE(Kind.CONFLICT, "You have no free slot"),
     QUEUE_ENTRY_NOT_WAITING(Kind.CONFLICT, "No longer waiting"),
     OFFER_EXPIRED(Kind.CONFLICT, "The offer has expired"),
-    ASSIGNMENT_STATE_CONFLICT(Kind.CONFLICT, "The assignment is no longer offered");
+    ASSIGNMENT_STATE_CONFLICT(Kind.CONFLICT, "The assignment is no longer offered"),
+    REALTIME_UNAVAILABLE(Kind.UNAVAILABLE, "Live updates are not available");
 
     private final Kind kind;
     private final String message;

@@ -576,6 +576,18 @@ paths:
         "204": { description: "Disconnected, also if unknown" }
         "403": { description: "CHAT_NOT_ENABLED or not an active member" }
         "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+  /api/v1/chat/agents/me/realtime/token:
+    post:
+      summary: "A 5 minute Centrifugo token for the caller's own channel and their inboxes' channels"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Connection token", content: { application/json: { schema: { $ref: "#/components/schemas/ChatRealtimeToken" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+        "503": { description: "CHAT_REALTIME_UNAVAILABLE" }
   /api/v1/chat/agents/me/offers:
     get:
       summary: "The caller's unanswered offers"
@@ -762,6 +774,20 @@ paths:
         "401": { description: "CHAT_SESSION_INVALID" }
         "403": { description: "CHAT_NOT_ENABLED or CHAT_ORIGIN_NOT_ALLOWED" }
         "404": { description: "CHAT_WIDGET_NOT_AVAILABLE" }
+  /api/v1/chat/widget/realtime/token:
+    post:
+      summary: "A 5 minute Centrifugo token for the customer's own channel"
+      security: []
+      parameters:
+        - { name: Origin, in: header, required: true, description: "One of the widget site's allowedOrigins", schema: { type: string } }
+        - { name: X-Chat-Session, in: header, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "Connection token", content: { application/json: { schema: { $ref: "#/components/schemas/ChatRealtimeToken" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "CHAT_SESSION_INVALID" }
+        "403": { description: "CHAT_NOT_ENABLED or CHAT_ORIGIN_NOT_ALLOWED" }
+        "404": { description: "CHAT_WIDGET_NOT_AVAILABLE" }
+        "503": { description: "CHAT_REALTIME_UNAVAILABLE" }
   /api/v1/chat/widget/conversations:
     post:
       summary: "Open a conversation with its first message"
@@ -916,5 +942,6 @@ components:
     ChatLease: { type: object, properties: { clientSessionId: { type: string, format: uuid }, leaseExpiresAt: { type: string, format: date-time } } }
     ChatQueueEntry: { type: object, properties: { id: { type: string, format: uuid }, conversationId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, status: { type: string }, queuedAt: { type: string, format: date-time }, attemptCount: { type: integer }, subject: { type: string }, customerDisplayName: { type: string } } }
     ChatAssignment: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, conversationId: { type: string, format: uuid }, queueEntryId: { type: string, format: uuid }, agentUserId: { type: string, format: uuid }, status: { type: string, enum: [OFFERED, ACTIVE, DECLINED, EXPIRED, RELEASED, REVOKED] }, source: { type: string, enum: [AUTO, MANUAL_PICK] }, offeredAt: { type: string, format: date-time }, offerExpiresAt: { type: string, format: date-time }, acceptedAt: { type: string, format: date-time }, releasedAt: { type: string, format: date-time }, subject: { type: string }, customerDisplayName: { type: string } } }
+    ChatRealtimeToken: { type: object, properties: { token: { type: string }, expiresAt: { type: string, format: date-time }, channels: { type: array, items: { type: string } }, endpoint: { type: string, description: "The WebSocket address of Centrifugo" } } }
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }

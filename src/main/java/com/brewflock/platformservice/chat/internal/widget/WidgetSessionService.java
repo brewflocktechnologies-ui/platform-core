@@ -4,6 +4,7 @@ import com.brewflock.platformservice.chat.internal.ChatError;
 import com.brewflock.platformservice.chat.internal.ChatScope;
 import com.brewflock.platformservice.chat.internal.ChatScope.Site;
 import com.brewflock.platformservice.chat.internal.Secrets;
+import com.brewflock.platformservice.chat.internal.realtime.Centrifugo;
 import com.brewflock.platformservice.identity.IdentityFacade;
 import com.brewflock.platformservice.identity.IdentityPrincipal;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,13 +29,15 @@ public class WidgetSessionService {
     private final ChatScope scope;
     private final IdentityFacade identity;
     private final JdbcClient jdbc;
+    private final Centrifugo centrifugo;
     private final Duration ttl;
 
-    WidgetSessionService(ChatScope scope, IdentityFacade identity, JdbcClient jdbc,
+    WidgetSessionService(ChatScope scope, IdentityFacade identity, JdbcClient jdbc, Centrifugo centrifugo,
                          @Value("${app.chat.session-ttl:24h}") Duration ttl) {
         this.scope = scope;
         this.identity = identity;
         this.jdbc = jdbc;
+        this.centrifugo = centrifugo;
         this.ttl = ttl;
     }
 
@@ -71,9 +74,14 @@ public class WidgetSessionService {
     }
 
     public void revoke(String sessionToken, String origin) {
-        scope.customer(sessionToken, origin, visitor -> jdbc.sql("UPDATE platform.chat_visitor_session "
-                        + "SET revoked_at = now() WHERE tenant_id = :tenant AND id = :id")
-                .param("tenant", visitor.tenantId()).param("id", visitor.sessionId()).update());
+        UUID contact = scope.customer(sessionToken, origin, visitor -> {
+            jdbc.sql("UPDATE platform.chat_visitor_session SET revoked_at = now() WHERE tenant_id = :tenant "
+                            + "AND id = :id")
+                    .param("tenant", visitor.tenantId()).param("id", visitor.sessionId()).update();
+            return visitor.contactId();
+        });
+        // Committed by now. Another session of the contact reconnects only with a new token
+        centrifugo.disconnect("contact:" + contact);
     }
 
     // One statement, so of two rotations of the same session only one gets its contact

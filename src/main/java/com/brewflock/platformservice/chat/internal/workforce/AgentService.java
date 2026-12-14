@@ -4,6 +4,7 @@ import com.brewflock.platformservice.authorization.Permissions;
 import com.brewflock.platformservice.chat.internal.ChatError;
 import com.brewflock.platformservice.chat.internal.ChatScope;
 import com.brewflock.platformservice.chat.internal.events.Outbox;
+import com.brewflock.platformservice.chat.internal.realtime.Centrifugo;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -43,13 +44,15 @@ public class AgentService {
     private final ChatScope scope;
     private final Outbox outbox;
     private final JdbcClient jdbc;
+    private final Centrifugo centrifugo;
     private final Duration lease;
 
-    AgentService(ChatScope scope, Outbox outbox, JdbcClient jdbc,
+    AgentService(ChatScope scope, Outbox outbox, JdbcClient jdbc, Centrifugo centrifugo,
                  @Value("${app.chat.presence-lease:45s}") Duration lease) {
         this.scope = scope;
         this.outbox = outbox;
         this.jdbc = jdbc;
+        this.centrifugo = centrifugo;
         this.lease = lease;
     }
 
@@ -68,7 +71,7 @@ public class AgentService {
     }
 
     public Agent setInbox(Jwt token, UUID tenantId, UUID workspaceId, UUID inboxId, UUID userId, boolean enabled) {
-        return scope.staff(token, tenantId, workspaceId, Set.of(Permissions.CHAT_CONFIGURE), staff -> {
+        Agent agent = scope.staff(token, tenantId, workspaceId, Set.of(Permissions.CHAT_CONFIGURE), staff -> {
             jdbc.sql("SELECT id FROM platform.chat_inbox WHERE tenant_id = :tenant AND workspace_id = :workspace "
                             + "AND id = :id")
                     .param("tenant", tenantId).param("workspace", workspaceId).param("id", inboxId)
@@ -92,6 +95,11 @@ public class AgentService {
             }
             return require(tenantId, workspaceId, userId);
         });
+        if (!enabled) {
+            // Committed by now. Their next token leaves the inbox out
+            centrifugo.disconnect("user:" + userId);
+        }
+        return agent;
     }
 
     /** The agents of the workspace's inboxes and members. */

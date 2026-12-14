@@ -36,6 +36,15 @@ services:
       CHAT_PRESENCE_LEASE: ${CHAT_PRESENCE_LEASE:-45s}
       CHAT_WORKERS_ENABLED: ${CHAT_WORKERS_ENABLED:-true}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      # Events and live updates, over the shared network. Container addresses: .env's are those of the host
+      NATS_URL: nats://platform-nats:4222
+      NATS_USER: ${NATS_USER:-}
+      NATS_PASSWORD: ${NATS_PASSWORD:-}
+      CENTRIFUGO_API_URL: http://platform-centrifugo:8000
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:-}
+      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET:-}
+      # What browsers connect to, through the gateway
+      CENTRIFUGO_PUBLIC_URL: ${CENTRIFUGO_PUBLIC_URL:-ws://api.platform.localhost/connection/websocket}
       # Telemetry: JSON to stdout; metrics port open inside Docker only; traces to Alloy. The image always
       # has the exporter: TRACING_SAMPLE_RATE=0 stops sending (a caller's own sampled traces excepted).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
@@ -59,6 +68,23 @@ services:
       - traefik.http.services.platform-core.loadbalancer.server.port=8080
       - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
       - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s
+      # Chat's public routes: limited per source address (429), requests at most 16 KiB (413). Keep in step with
+      # INFRA/platform-infra/traefik/routes/platform-core.yml
+      - traefik.http.routers.platform-core-widget.rule=Host(`api.platform.localhost`) && PathPrefix(`/api/v1/chat/widget`)
+      - traefik.http.routers.platform-core-widget.entrypoints=web
+      - traefik.http.routers.platform-core-widget.priority=11
+      - traefik.http.routers.platform-core-widget.service=platform-core
+      - traefik.http.routers.platform-core-widget.middlewares=platform-core-chat-rate,platform-core-chat-body
+      - traefik.http.routers.platform-core-widget-bootstrap.rule=Host(`api.platform.localhost`) && PathPrefix(`/api/v1/chat/widget/bootstrap`)
+      - traefik.http.routers.platform-core-widget-bootstrap.entrypoints=web
+      - traefik.http.routers.platform-core-widget-bootstrap.priority=12
+      - traefik.http.routers.platform-core-widget-bootstrap.service=platform-core
+      - traefik.http.routers.platform-core-widget-bootstrap.middlewares=platform-core-chat-bootstrap-rate,platform-core-chat-body
+      - traefik.http.middlewares.platform-core-chat-rate.ratelimit.average=${CHAT_WIDGET_RATE:-50}
+      - traefik.http.middlewares.platform-core-chat-rate.ratelimit.burst=100
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.average=${CHAT_BOOTSTRAP_RATE:-5}
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.burst=60
+      - traefik.http.middlewares.platform-core-chat-body.buffering.maxRequestBodyBytes=16384
     restart: on-failure
 
 networks:

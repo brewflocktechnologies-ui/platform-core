@@ -185,6 +185,16 @@ class ChatConversationIT extends ChatIT {
                 .status()).isEqualTo(403);
     }
 
+    @Test
+    void withoutRealtimeSettingsTheTokenIsUnavailableAfterTheAccessChecks() {
+        String session = visitor();
+
+        Reply unavailable = widget("POST", "/realtime/token", session, null);
+        assertThat(unavailable.status()).as(unavailable.text()).isEqualTo(503);
+        assertThat(unavailable.string("code")).isEqualTo("CHAT_REALTIME_UNAVAILABLE");
+        assertThat(widget("POST", "/realtime/token", "nonsense", null).status()).isEqualTo(401);
+    }
+
     private static void assertNotEnabled(Reply reply) {
         assertThat(reply.status()).as(reply.text()).isEqualTo(403);
         assertThat(reply.string("code")).isEqualTo("CHAT_NOT_ENABLED");

@@ -3,6 +3,8 @@ package com.brewflock.platformservice.chat.internal;
 import com.brewflock.platformservice.chat.internal.assignment.Dispatcher;
 import com.brewflock.platformservice.chat.internal.assignment.OfferExpiry;
 import com.brewflock.platformservice.chat.internal.assignment.PresenceSweeper;
+import com.brewflock.platformservice.chat.internal.events.OutboxRelay;
+import com.brewflock.platformservice.chat.internal.events.RealtimeConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,11 +34,15 @@ public class ChatWorkers implements SmartLifecycle {
     private final List<Thread> threads = new ArrayList<>();
     private CountDownLatch stopping = new CountDownLatch(1);
 
-    ChatWorkers(Dispatcher dispatcher, OfferExpiry expiry, PresenceSweeper sweeper,
+    ChatWorkers(Dispatcher dispatcher, OfferExpiry expiry, PresenceSweeper sweeper, OutboxRelay relay,
+                RealtimeConsumer realtime,
                 @Value("${app.chat.workers-enabled:true}") boolean enabled) {
         this.loops = List.of(new Loop("chat-dispatcher", Duration.ofMillis(500), dispatcher::tick),
                 new Loop("chat-offer-expiry", Duration.ofSeconds(1), expiry::tick),
-                new Loop("chat-presence", Duration.ofSeconds(5), sweeper::tick));
+                new Loop("chat-presence", Duration.ofSeconds(5), sweeper::tick),
+                new Loop("chat-outbox-relay", Duration.ofMillis(500), relay::tick),
+                // Its fetch waits up to a second itself
+                new Loop("chat-realtime", Duration.ofMillis(100), realtime::tick));
         this.enabled = enabled;
     }
 

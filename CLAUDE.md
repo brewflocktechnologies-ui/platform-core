@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `platform-core-service`: the core API of a multi-tenant support SaaS platform. Spring Boot 4.1 / Java 25 / Spring Data JPA on PostgreSQL, built with Maven (no wrapper; use the system `mvn`). It is also compiled to a GraalVM native image, which constrains how code is written (see "Native image").
 
-Today its modules are `config` (security, OpenAPI, telemetry, `Allow`-header filter), `identity` (Keycloak access tokens, the global platform user), `tenancy` (tenant registry, memberships, `X-Tenant-ID` selection), `organization` (organizations, workspaces and their memberships), `entitlement` (subscription, plan and overrides), `feature` (rollout flags, effective access, support mode) and `problem` (domain refusals as RFC 9457). `authorization` (`AuthorizationService`, `Permissions`) is the one place that evaluates memberships and role permissions. `chat` is human support chat (setup, the website widget, conversations, messages); agent assignment and realtime delivery are not built yet.
+Today its modules are `config` (security, OpenAPI, telemetry, `Allow`-header filter), `identity` (Keycloak access tokens, the global platform user), `tenancy` (tenant registry, memberships, `X-Tenant-ID` selection), `organization` (organizations, workspaces and their memberships), `entitlement` (subscription, plan and overrides), `feature` (rollout flags, effective access, support mode) and `problem` (domain refusals as RFC 9457). `authorization` (`AuthorizationService`, `Permissions`) is the one place that evaluates memberships and role permissions. `chat` is human support chat (setup, the website widget, conversations, messages, agents, queue and assignment, events and realtime delivery; see "Chat").
 
 The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its neighbours own the rest:
 
@@ -61,7 +61,7 @@ Other tooling:
 
 ## Configuration
 
-`application.properties` contains no environment-specific value except the default profile (below). Each one is a placeholder resolved from the environment: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD` (all required, no default, startup fails without them), plus `UNLEASH_URL`, `UNLEASH_API_TOKEN` (the backend token; blank URL: every flag has its default), `PORT` (8080), `DB_SCHEMA` (`platform`), `ADMIN_USERNAME` (`admin`) and `OIDC_ISSUER_URI`, `OIDC_JWKS_URI` (both required; the audience is fixed to `platform-core`), `HIBERNATE_STATISTICS` (`false`; `.env.example` turns it on for local tuning), the telemetry settings below, `CHAT_SESSION_TTL` (`24h`) and `CHAT_STAFF_ORIGINS` (other browser origins for the staff chat routes; blank: none).
+`application.properties` contains no environment-specific value except the default profile (below). Each one is a placeholder resolved from the environment: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD` (all required, no default, startup fails without them), plus `UNLEASH_URL`, `UNLEASH_API_TOKEN` (the backend token; blank URL: every flag has its default), `PORT` (8080), `DB_SCHEMA` (`platform`), `ADMIN_USERNAME` (`admin`) and `OIDC_ISSUER_URI`, `OIDC_JWKS_URI` (both required; the audience is fixed to `platform-core`), `HIBERNATE_STATISTICS` (`false`; `.env.example` turns it on for local tuning), the telemetry settings below, `DB_POOL_SIZE` (10 connections per instance; the chat workers use up to 4) and the chat settings under "Chat".
 
 `application.properties` sets `spring.profiles.active=local`, so `local` is the default profile everywhere unless `SPRING_PROFILES_ACTIVE` overrides it. `application-local.properties` does one thing: an optional import of `.env` from the working directory. That is why the app must be started from the repo root locally, and why a deployed environment should either have no `.env` in its working directory or set another profile. Docker Compose reads the same `.env` for variable substitution, but overrides `DB_URL` (container host name `platform-db-local`) and `PORT`. A new setting needs a placeholder in `application.properties` and a line in `.env.example`.
 
@@ -73,6 +73,34 @@ The app sits behind Traefik in every environment. Two routes exist for the same 
 - Labels on the `app` service in `docker-compose.yml`: a higher-priority route to the container, so the container wins while it is running.
 
 `server.forward-headers-strategy=native` makes the app trust `X-Forwarded-*` from private-network proxies, which is what makes the server URL in the OpenAPI spec come out as the gateway address.
+
+## Chat
+
+All of it is `chat.internal` (contract: `docs/openapi.yaml`). Customers use `/api/v1/chat/widget/**` with `X-Chat-Session`; agents and administrators use `/agents/me/**` and `/workspaces/**`. One use case is one tenant transaction, entered through `ChatScope`; **no NATS or HTTP call inside it**.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `CHAT_SESSION_TTL` | `24h` | Lifetime of a customer session |
+| `CHAT_STAFF_ORIGINS` | blank | Other browser origins (comma-separated) for the staff routes |
+| `CHAT_OFFER_TTL` | `30s` | How long an agent may answer an offer |
+| `CHAT_PRESENCE_LEASE` | `45s` | How long one heartbeat keeps an agent connected |
+| `CHAT_WORKERS_ENABLED` | `true` | Whether this instance runs the background loops |
+| `NATS_URL`, `NATS_USER`, `NATS_PASSWORD` | blank | Blank URL: nothing is published; blank user: no authentication |
+| `CENTRIFUGO_API_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_TOKEN_SECRET`, `CENTRIFUGO_PUBLIC_URL` | blank | All four or realtime is off (tokens answer 503); the secret is at least 32 bytes |
+| `CHAT_BOOTSTRAP_RATE`, `CHAT_WIDGET_RATE` | 5, 50 | Gateway rate limits, compose labels only |
+
+**Background loops** (`ChatWorkers`, one virtual thread each, every instance): dispatcher, offer expiry, presence sweeper, outbox relay, realtime consumer. They find work in `chat_pending_work` (a producer marks it due as the last statements of its transaction, `Outbox.due`) and are kept apart by row locks; nothing is kept in memory. A tick must end within 10 s: stopping does not interrupt. Tests switch them off and call `tick()`.
+
+**Events.** Every state change inserts into `chat_outbox` in its own transaction (ids only, never text). `OutboxRelay` claims rows with a 30 s lease, publishes to JetStream stream `CHAT_EVENTS_V1` (`chat.v1.<type>`, `Nats-Msg-Id` = event id) and marks them PUBLISHED on acknowledgement: at least once. A failure backs off up to 60 s; after 30 attempts the row is `DEAD` (ERROR log, `chat.outbox.dead`). While NATS is down nothing is claimed. `NatsGateway` declares the stream and the durable consumer `chat-realtime`, and leaves a stream of that name with other subjects alone.
+
+To publish `DEAD` events again, an operator runs this as a database administrator (the second statement marks the work due):
+
+```sql
+UPDATE platform.chat_outbox SET status = 'PENDING', attempts = 0, next_attempt_at = now() WHERE tenant_id = '<tenant>' AND status = 'DEAD';
+UPDATE platform.chat_pending_work SET due_at = now() WHERE tenant_id = '<tenant>' AND kind = 'OUTBOX';
+```
+
+**Realtime.** `RealtimeConsumer` maps each event to channels (`RealtimeRouting`) and sends it through Centrifugo's `/api/batch`; after 10 deliveries it is dropped and clients catch up over REST. `POST .../realtime/token` answers an HS256 token (5 min) whose `channels` claim subscribes the client server side: `chat:tenant:{t}:contact:{c}`, `...:agent:{user}`, `...:inbox:{inbox}`. Clients never subscribe themselves. Revoking a customer session and taking an agent out of an inbox disconnect the live connection (code 4500, best effort). The application starts and serves chat with NATS or Centrifugo down.
 
 ## Telemetry
 
@@ -113,4 +141,4 @@ Reflection is not free here. A JSON request or response type that Spring cannot 
 
 `IdentityIT`, `TenancyIT` and `PoolIsolationIT` run on the real schema (ddl and dml) with a test signing key. The API contract is `docs/openapi.yaml`, compared with the served spec by `TenancyIT`. `config` has unit tests (`SecurityConfigTest` runs the real filter chains with MockMvc). `PlatformServiceApplicationTests` is a wiring smoke test on the `test` profile (in-memory H2 with `create-drop`); H2 has no row-level security, so it proves nothing about a schema mapping.
 
-A mapping or query is proven only by an `*IT` test (`mvn verify`, needs Docker) on `PlatformDatabase`: a Postgres 18 Testcontainer with platform-db's migrations from `PLATFORM_DB_MIGRATIONS_DIR` (default `../../DB/platform-db/db/migrations`), skipped when that directory is missing. Like `roles.sql`, it makes `platform_app` a member of `platform_app_rw`, so grants are the real ones.
+A mapping or query is proven only by an `*IT` test (`mvn verify`, needs Docker) on `PlatformDatabase`: a Postgres 18 Testcontainer with platform-db's migrations from `PLATFORM_DB_MIGRATIONS_DIR` (default `../../DB/platform-db/db/migrations`), skipped when that directory is missing. Chat's event tests (`ChatEventsIT`) also start NATS and Centrifugo containers at platform-infra's versions, behind a TCP proxy that a test can cut. Like `roles.sql`, it makes `platform_app` a member of `platform_app_rw`, so grants are the real ones.
