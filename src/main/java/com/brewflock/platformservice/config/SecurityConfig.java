@@ -27,8 +27,10 @@ import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHe
 import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.web.cors.CorsConfiguration;
 
 import java.io.IOException;
+import java.util.List;
 
 @Configuration
 public class SecurityConfig {
@@ -83,13 +85,77 @@ public class SecurityConfig {
     }
 
     /**
+     * Chat customers, on any website. No cookie is read or set, so there is nothing for CSRF to ride on; the
+     * application checks the session token and the widget site's origins. A Keycloak token is optional.
+     */
+    @Bean
+    @Order(3)
+    public SecurityFilterChain chatWidgetSecurityChain(HttpSecurity http) {
+        CorsConfiguration anyOrigin = cors(List.of("*"));
+        http
+                .securityMatcher("/api/v1/chat/widget/**")
+                .cors(cors -> cors.configurationSource(request -> anyOrigin))
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+        statelessWithBearerTokens(http);
+        return http.build();
+    }
+
+    /**
+     * Chat's staff routes: the REST API's rules, and their pages may be on the origins of CHAT_STAFF_ORIGINS. No
+     * other path answers another origin.
+     */
+    @Bean
+    @Order(4)
+    public SecurityFilterChain chatStaffSecurityChain(HttpSecurity http,
+            @Value("${app.chat.staff-origins:}") List<String> staffOrigins) {
+        CorsConfiguration staff = cors(staffOrigins);
+        http
+                .securityMatcher("/api/v1/chat/**")
+                .cors(cors -> cors.configurationSource(request -> staff))
+                .csrf(csrf -> csrf.spa())
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .anyRequest().authenticated());
+        statelessWithBearerTokens(http);
+        return http.build();
+    }
+
+    /**
      * The REST API: stateless, a Keycloak access token on every call. Signature, expiry, issuer, audience and
      * token type are checked by the decoder. CSRF stays on for cookie-style requests; Spring exempts
      * requests that carry a bearer token.
      */
     @Bean
-    @Order(3)
+    @Order(5)
     public SecurityFilterChain restApiSecurityChain(HttpSecurity http) {
+        http
+                .securityMatcher("/api/**")
+                .csrf(csrf -> csrf.spa())
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        // These name the tenant in the path but are for its members, who are verified per call
+                        .requestMatchers("/api/v1/tenants/*/entitlements", "/api/v1/tenants/*/capabilities/*",
+                                "/api/v1/tenants/*/support-settings").authenticated()
+                        // Tenant lifecycle and plans are for platform administrators
+                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**").hasRole(PlatformRoles.ADMIN)
+                        .anyRequest().authenticated());
+        statelessWithBearerTokens(http);
+        return http.build();
+    }
+
+    // Credentials (cookies) are never allowed cross-origin
+    private static CorsConfiguration cors(List<String> origins) {
+        var cors = new CorsConfiguration();
+        cors.setAllowedOrigins(origins);
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Chat-Session", "X-Tenant-ID"));
+        cors.setMaxAge(600L);
+        return cors;
+    }
+
+    /** What both API chains share: no session, Keycloak access tokens, problem details and the headers. */
+    private void statelessWithBearerTokens(HttpSecurity http) {
         var bearerChallenge = new BearerTokenAuthenticationEntryPoint();
         AuthenticationEntryPoint unauthenticated = (request, response, failure) -> {
             // Sets the status and the WWW-Authenticate header
@@ -101,17 +167,7 @@ public class SecurityConfig {
             writeProblem(response, 403, "Forbidden", "Access denied");
         };
         http
-                .securityMatcher("/api/**")
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.spa())
-                .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        // These name the tenant in the path but are for its members, who are verified per call
-                        .requestMatchers("/api/v1/tenants/*/entitlements", "/api/v1/tenants/*/capabilities/*",
-                                "/api/v1/tenants/*/support-settings").authenticated()
-                        // Tenant lifecycle and plans are for platform administrators
-                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**").hasRole(PlatformRoles.ADMIN)
-                        .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(PlatformRoles.converter()))
                         .authenticationEntryPoint(unauthenticated)
@@ -123,7 +179,6 @@ public class SecurityConfig {
                     applyCommonHeaders(headers, API_CSP);
                     applyCrossOriginHeaders(headers);
                 });
-        return http.build();
     }
 
     // RFC 9457. Every value is a constant: nothing from the request or the token is echoed
@@ -136,7 +191,7 @@ public class SecurityConfig {
 
     /** Everything else: the actuator. */
     @Bean
-    @Order(4)
+    @Order(6)
     public SecurityFilterChain apiSecurityChain(HttpSecurity http,
                                                 @Value("${app.metrics.port:0}") int metricsPort) {
         http

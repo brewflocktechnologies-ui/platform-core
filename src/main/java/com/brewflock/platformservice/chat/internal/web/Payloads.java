@@ -1,0 +1,73 @@
+package com.brewflock.platformservice.chat.internal.web;
+
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.UUID;
+
+/** The request bodies of chat, and what its controllers share. */
+final class Payloads {
+
+    // PostgreSQL text cannot hold U+0000
+    static final String TEXT = "[^\\x00]*";
+    static final String NOT_BLANK_TEXT = "[^\\x00]*[^\\x00\\s][^\\x00]*";
+    // scheme://host[:port] as a browser sends it in Origin: lower case, no path, no wildcard
+    static final String ORIGIN = "https?://(\\[[0-9a-f:]+]|[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)(:[0-9]{1,5})?";
+
+    record Items<T>(List<T> items) {
+    }
+
+    record CreateInbox(@NotNull @Pattern(regexp = "[a-z0-9-]{2,40}") String code,
+                       @NotBlank @Size(max = 100) @Pattern(regexp = TEXT) String name) {
+    }
+
+    record UpdateInbox(@Size(max = 100) @Pattern(regexp = NOT_BLANK_TEXT) String name,
+                       @Pattern(regexp = "ACTIVE|INACTIVE") String status) {
+    }
+
+    record CreateSite(@NotNull UUID inboxId, @NotBlank @Size(max = 100) @Pattern(regexp = TEXT) String name,
+                      @NotNull @Size(min = 1, max = 20) List<@NotNull @Pattern(regexp = ORIGIN) String> allowedOrigins,
+                      @NotNull Boolean allowAnonymous) {
+    }
+
+    record UpdateSite(@Size(max = 100) @Pattern(regexp = NOT_BLANK_TEXT) String name,
+                      @Size(min = 1, max = 20) List<@NotNull @Pattern(regexp = ORIGIN) String> allowedOrigins,
+                      Boolean allowAnonymous, Boolean enabled) {
+    }
+
+    record Bootstrap(@NotBlank @Size(max = 100) String widgetKey,
+                     @Size(max = 80) @Pattern(regexp = TEXT) String displayName) {
+    }
+
+    record NewConversation(@NotNull UUID clientMessageId,
+                           @NotNull @Pattern(regexp = NOT_BLANK_TEXT) String body,
+                           @Size(max = 200) @Pattern(regexp = TEXT) String subject) {
+    }
+
+    record NewMessage(@NotNull UUID clientMessageId, @NotNull @Pattern(regexp = NOT_BLANK_TEXT) String body) {
+    }
+
+    record NewReadCursor(@NotNull @Min(0) Long lastReadSeq) {
+    }
+
+    static void oneDirection(Long beforeSeq, Long afterSeq) {
+        if (beforeSeq != null && afterSeq != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give beforeSeq or afterSeq, not both");
+        }
+    }
+
+    /** 201 for something new, 200 for the replay of an earlier request. */
+    static <T> ResponseEntity<T> createdOrReplayed(T body, boolean created) {
+        return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(body);
+    }
+
+    private Payloads() {
+    }
+}

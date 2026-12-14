@@ -6,6 +6,7 @@ import com.brewflock.platformservice.entitlement.EntitlementService;
 import com.brewflock.platformservice.entitlement.Entitlements;
 import com.brewflock.platformservice.feature.CapabilityAccess;
 import com.brewflock.platformservice.feature.FeatureAccessService;
+import com.brewflock.platformservice.feature.TenantCapabilities;
 import com.brewflock.platformservice.tenancy.TenantAccess;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -15,7 +16,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 @Service
-class EffectiveFeatureAccess implements FeatureAccessService {
+class EffectiveFeatureAccess implements FeatureAccessService, TenantCapabilities {
 
     private final TenantAccess tenants;
     private final EntitlementService entitlements;
@@ -42,6 +43,11 @@ class EffectiveFeatureAccess implements FeatureAccessService {
         Entitlements bought = bought(token, tenantId);
         return Capability.of(capabilityCode).map(capability -> access(tenantId, bought, capability))
                 .orElseGet(() -> new CapabilityAccess(capabilityCode, false, false, false));
+    }
+
+    @Override
+    public boolean allows(UUID tenantId, Capability capability) {
+        return access(tenantId, entitlements.of(tenantId), capability).allowed();
     }
 
     // Membership and an active tenant are verified before anything is evaluated for it

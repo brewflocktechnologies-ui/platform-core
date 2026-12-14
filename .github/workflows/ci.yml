@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The integration tests run on platform-db's migrations. PLATFORM_DB_TOKEN is a read-only token for that
+      # private repository; a change that needs new tables is green only once they are on its dev branch
+      - uses: actions/checkout@v4
+        with:
+          repository: brewflocktechnologies-ui/platform-db
+          ref: dev
+          token: ${{ secrets.PLATFORM_DB_TOKEN }}
+          path: platform-db
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # CI=true makes a missing platform-db a failure instead of skipped tests
+      - name: Unit and integration tests
+        env:
+          PLATFORM_DB_MIGRATIONS_DIR: ${{ github.workspace }}/platform-db/db/migrations
+        run: mvn -B clean verify

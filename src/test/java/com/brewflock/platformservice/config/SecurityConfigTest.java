@@ -35,6 +35,7 @@ import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringJUnitWebConfig(SecurityConfigTest.TestConfig.class)
@@ -44,6 +45,9 @@ class SecurityConfigTest {
     private static final String ADMIN_VALUE = "unit-test-value";
     private static final String HEALTH_PATH = "/actuator/health";
     private static final String OK = "ok";
+    private static final String STAFF_ORIGIN = "http://staff.test";
+    private static final String WIDGET_PATH = "/api/v1/chat/widget/ping";
+    private static final String STAFF_PATH = "/api/v1/chat/ping";
 
     @Autowired
     private UserDetailsService userDetailsService;
@@ -57,6 +61,7 @@ class SecurityConfigTest {
         registry.add("app.security.admin.username", () -> ADMIN_USER);
         registry.add("app.security.admin.password", () -> ADMIN_VALUE);
         registry.add("app.metrics.port", () -> 9081);
+        registry.add("app.chat.staff-origins", () -> STAFF_ORIGIN);
     }
 
     @BeforeEach
@@ -172,8 +177,68 @@ class SecurityConfigTest {
         assertThat(passwordEncoder.matches(ADMIN_VALUE, admin.getPassword())).isTrue();
     }
 
+    // Chat customers carry no cookie, so the widget routes need neither a CSRF token nor a sign-in
+    @Test
+    void theWidgetRoutesAreOpenToAnyOriginWithoutCsrfOrCookies() throws Exception {
+        MockHttpServletResponse write = call(post(WIDGET_PATH).header("Origin", "https://shop.test"));
+
+        assertThat(write.getStatus()).isEqualTo(200);
+        assertThat(write.getCookies()).isEmpty();
+        assertThat(write.getHeader("Access-Control-Allow-Origin")).isEqualTo("*");
+        assertThat(write.getHeader("Access-Control-Allow-Credentials")).isNull();
+        assertThat(write.getHeader("Content-Security-Policy")).contains("default-src 'none'");
+    }
+
+    @Test
+    void aWidgetPreflightIsAnswered() throws Exception {
+        MockHttpServletResponse preflight = call(preflight(WIDGET_PATH, "https://shop.test"));
+
+        assertThat(preflight.getStatus()).isEqualTo(200);
+        assertThat(preflight.getHeader("Access-Control-Allow-Headers")).containsIgnoringCase("X-Chat-Session");
+        assertThat(preflight.getHeader("Access-Control-Max-Age")).isEqualTo("600");
+    }
+
+    @Test
+    void aWidgetCallWithABadKeycloakTokenIsRefused() throws Exception {
+        assertThat(call(post(WIDGET_PATH).header("Authorization", "Bearer nonsense")).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void staffChatRoutesAnswerOnlyTheConfiguredOriginsAndStillNeedAToken() throws Exception {
+        MockHttpServletResponse allowed = call(preflight(STAFF_PATH, STAFF_ORIGIN));
+
+        assertThat(allowed.getStatus()).isEqualTo(200);
+        assertThat(allowed.getHeader("Access-Control-Allow-Origin")).isEqualTo(STAFF_ORIGIN);
+        assertThat(allowed.getHeader("Access-Control-Allow-Credentials")).isNull();
+        assertThat(call(preflight(STAFF_PATH, "https://shop.test")).getStatus()).isEqualTo(403);
+        assertThat(call(get(STAFF_PATH).header("Origin", STAFF_ORIGIN)).getStatus()).isEqualTo(401);
+        // A write without a token and without a CSRF token stays refused
+        assertThat(call(post(STAFF_PATH)).getStatus()).isIn(401, 403);
+    }
+
+    // As before chat: no other API path answers another origin
+    @Test
+    void theRestOfTheApiAnswersNoPreflight() throws Exception {
+        MockHttpServletResponse refused = call(preflight("/api/v1/me", STAFF_ORIGIN));
+
+        // Refused by the token check, not answered by CORS
+        assertThat(refused.getStatus()).isEqualTo(401);
+        assertThat(refused.getHeader("Access-Control-Allow-Origin")).isNull();
+    }
+
+    private static MockHttpServletRequestBuilder preflight(String path, String origin) {
+        return options(path).header("Origin", origin).header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "x-chat-session,content-type");
+    }
+
     @RestController
     static class ProbeController {
+
+        @PostMapping({WIDGET_PATH, STAFF_PATH})
+        String chat() {
+            return OK;
+        }
+
 
         @GetMapping({HEALTH_PATH, "/actuator/info", "/actuator/metrics", "/actuator/prometheus"})
         String read() {
