@@ -46,6 +46,12 @@ Everything environment-specific is an environment variable. Credentials have no 
 | `ADMIN_USERNAME` | no | `admin` | That user's name |
 | `PORT` | no | `8080` | HTTP port |
 | `DB_SCHEMA` | no | `platform` | Schema Hibernate maps to |
+| `METRICS_PORT` | no | `0` (off) | Port where Prometheus reads `/actuator/prometheus` without a password; never route it |
+| `METRICS_ADDRESS` | no | all | Address that port listens on |
+| `TRACING_EXPORT_ENABLED` | no | `false` | Send traces over OTLP |
+| `OTLP_TRACES_ENDPOINT` | when tracing | | OTLP/HTTP traces URL |
+| `TRACING_SAMPLE_RATE` | no | `0.1` | Share of requests traced |
+| `LOG_FILE` | no | none | Also write the log as ECS JSON to this file |
 
 The `local` profile reads these from `.env` in the working directory. No other profile reads a file.
 

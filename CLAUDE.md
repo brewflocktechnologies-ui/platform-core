@@ -68,6 +68,15 @@ The app sits behind Traefik in every environment. Two routes exist for the same 
 
 `server.forward-headers-strategy=native` makes the app trust `X-Forwarded-*` from private-network proxies, which is what makes the server URL in the OpenAPI spec come out as the gateway address.
 
+## Telemetry
+
+Off or local unless the environment says otherwise; collected by `INFRA\platform-infra` (`docs/observability` there).
+
+- Metrics: `/actuator/prometheus`, without a password only on `METRICS_PORT` (`TelemetryConfig`, `SecurityConfig`). Never route that port.
+- Traces (in the native image the exporter is always built in, so `TRACING_EXPORT_ENABLED` only matters on the JVM): `TRACING_EXPORT_ENABLED`, `OTLP_TRACES_ENDPOINT`, `TRACING_SAMPLE_RATE`. The trace context travels in the outbox payload and a NATS header; browsers never get it.
+- Logs: ECS JSON to `LOG_FILE` when set; the container logs ECS to stdout.
+- Metric tags must stay bounded: no tenant, user, conversation or message ids. Never log or tag message content.
+
 ## Database
 
 The schema belongs to `DB\platform-db`. This service never creates or alters anything: `ddl-auto=none`, no migration tool, no SQL files. A needed table, column or grant is a change in that repo.

@@ -1,6 +1,7 @@
 # platform-core as a container behind the shared local gateway.
 #
-# Prerequisite, the local platform stack (database, Traefik, the two external networks):
+# Prerequisite, the local platform stack (database, Traefik, the three external networks; the monitoring
+# network is created when its COMPOSE_FILE includes compose.observability.yaml):
 #   INFRA/platform-infra   docker compose up -d
 #
 # Start:  docker compose up --build
@@ -28,9 +29,19 @@ services:
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:-}
       CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET:-}
       CHAT_LOCAL_IDENTITIES: ${CHAT_LOCAL_IDENTITIES:-false}
+      # Telemetry: JSON to stdout; metrics port open inside Docker only; traces to Alloy. The image always
+      # has the exporter: TRACING_SAMPLE_RATE=0 stops sending (a caller's own sampled traces excepted).
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+      LOG_FILE: ""
+      METRICS_PORT: "9081"
+      METRICS_ADDRESS: 0.0.0.0
+      OTLP_TRACES_ENDPOINT: http://alloy:4318/v1/traces
+      TRACING_SAMPLE_RATE: ${TRACING_SAMPLE_RATE:-0.1}
     networks:
       - platform-local
       - platform-db
+      # Alloy receives the traces here, and Prometheus can reach the metrics port
+      - platform-observability
     labels:
       - traefik.enable=true
       - traefik.docker.network=platform-local
@@ -48,4 +59,6 @@ networks:
     external: true
   platform-db:
     name: platform-db_platform-db-net
+    external: true
+  platform-observability:
     external: true

@@ -13,7 +13,9 @@ import io.nats.client.Nats;
 import io.nats.client.Options;
 import io.nats.client.PublishOptions;
 import io.nats.client.StreamContext;
+import io.nats.client.impl.Headers;
 import io.nats.client.impl.NatsJetStreamMetaData;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,12 +56,14 @@ class RealtimePipelineTest {
 
     private HttpServer centrifugo;
     private String centrifugoAnswer = "{\"result\":{}}";
+    private String broadcast = "";
     private MockedStatic<Nats> natsClient;
 
     @BeforeEach
     void setUp() throws Exception {
         centrifugo = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         centrifugo.createContext("/api/broadcast", exchange -> {
+            broadcast = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             byte[] body = centrifugoAnswer.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
@@ -89,7 +93,7 @@ class RealtimePipelineTest {
         var properties = new ChatProperties(true, natsUrl, "http://127.0.0.1:" + centrifugo.getAddress().getPort(),
                 "key", "secret", "");
         return new RealtimePipeline(properties, store, mock(TenantSession.class), JsonMapper.builder().build(),
-                mock(PlatformTransactionManager.class));
+                mock(PlatformTransactionManager.class), ObservationRegistry.NOOP);
     }
 
     private static ChatStore.OutboxRow row(int attempts) {
@@ -147,7 +151,7 @@ class RealtimePipelineTest {
         when(store.activeTenants()).thenReturn(List.of(broken, TENANT));
         when(store.lockPendingOutbox(broken, 50)).thenThrow(new IllegalStateException("no database"));
         when(store.lockPendingOutbox(TENANT, 50)).thenReturn(List.of(row(3)));
-        when(jetStream.publish(anyString(), any(byte[].class), any(PublishOptions.class)))
+        when(jetStream.publish(anyString(), any(Headers.class), any(byte[].class), any(PublishOptions.class)))
                 .thenThrow(new IOException("gone"));
         RealtimePipeline pipeline = pipeline("nats://test");
 
@@ -217,6 +221,20 @@ class RealtimePipelineTest {
         verify(early).nakWithDelay(Duration.ofSeconds(2));
         verify(last).nakWithDelay(Duration.ofSeconds(30));
         verify(early, never()).ack();
+    }
+
+    // The trace context is for the services, not for browsers
+    @Test
+    void theTraceContextIsNotSentToBrowsers() throws Exception {
+        MessageHandler handler = handler();
+        Message message = event(1);
+        when(message.getData()).thenReturn(("{\"tenantId\":\"" + TENANT + "\",\"eventId\":\"" + EVENT
+                + "\",\"channels\":[\"chat:staff\"],\"traceparent\":\"00-abc-def-01\"}")
+                .getBytes(StandardCharsets.UTF_8));
+
+        handler.onMessage(message);
+
+        assertThat(broadcast).contains(EVENT.toString()).doesNotContain("traceparent");
     }
 
     @Test
