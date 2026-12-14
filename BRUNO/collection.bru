@@ -10,4 +10,8 @@ docs {
   3. Pick an environment (top right):
      - **Local Gateway**: `http://api.platform.localhost`, through Traefik. Returns 503 for up to 10 seconds after the app starts, until the gateway's health check passes.
      - **Local Direct**: `http://localhost:8081`, straight to the process (`PORT` in `.env`).
+
+  ## Identity folder
+
+  Needs the identity profile (`docker compose --profile identity up -d`) and `BRUNO/.env` (copy `.env.example`). Run the folder in order: it signs in, then calls `GET /api/v1/me`. Expired, wrong-issuer, wrong-audience and suspended-user cases need a test signing key or a database change, and are covered by `IdentityIT`.
 }

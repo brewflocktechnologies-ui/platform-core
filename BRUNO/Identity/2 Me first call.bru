@@ -1,0 +1,25 @@
+meta {
+  name: 2 Me first call
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+script:post-response {
+  bru.setVar("userId", res.body.userId);
+}
+
+assert {
+  res.status: eq 200
+  res.body.userId: isDefined
+  res.body.status: eq ACTIVE
+}

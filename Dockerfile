@@ -9,8 +9,10 @@ RUN microdnf install -y tar gzip findutils \
 COPY pom.xml .
 COPY src ./src
 # A native image decides which beans exist while it is built: without these the trace exporter is left out.
-# The address is a placeholder; OTLP_TRACES_ENDPOINT is read again when the container starts.
+# The addresses are placeholders; OTLP_TRACES_ENDPOINT and the two OIDC_ addresses are read again when the
+# container starts. Without them here the token decoder is left out, or the build fails.
 RUN TRACING_EXPORT_ENABLED=true OTLP_TRACES_ENDPOINT=http://build.invalid:4318/v1/traces \
+    OIDC_ISSUER_URI=http://build.invalid/realms/build OIDC_JWKS_URI=http://build.invalid/certs \
     mvn -Pnative native:compile -DskipTests
 
 # Stage 2: runtime image

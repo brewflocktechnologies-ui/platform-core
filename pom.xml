@@ -68,6 +68,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
+		<!-- Validates Keycloak access tokens; this service issues none -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
 		<!-- Telemetry: traces over OTLP, metrics scraped by Prometheus -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

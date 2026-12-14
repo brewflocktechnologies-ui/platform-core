@@ -1,0 +1,25 @@
+meta {
+  name: 3 Me again is the same user
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("same platform user", function () {
+    expect(res.body.userId).to.equal(bru.getVar("userId"));
+  });
+}
+
+assert {
+  res.status: eq 200
+}

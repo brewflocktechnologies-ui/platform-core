@@ -1,0 +1,19 @@
+meta {
+  name: 5 Tampered signature (401)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}x
+}
+
+assert {
+  res.status: eq 401
+}
