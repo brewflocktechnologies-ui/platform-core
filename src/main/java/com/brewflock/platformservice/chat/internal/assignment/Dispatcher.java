@@ -58,13 +58,14 @@ public class Dispatcher {
     }
 
     private void dispatch(UUID tenantId) {
-        List<UUID> inboxes = scope.tenant(tenantId, () -> !scope.chatAvailable(tenantId) ? List.<UUID>of()
+        List<UUID> inboxes = scope.tenant(tenantId, () -> !scope.chatAvailable(tenantId) ? null
                 : jdbc.sql("SELECT DISTINCT inbox_id FROM platform.chat_queue_entry WHERE tenant_id = :tenant "
                         + "AND status = 'WAITING' AND next_attempt_at <= now()")
                 .param("tenant", tenantId).query(UUID.class).list());
         int offers = 0;
-        boolean blocked = false;
-        for (UUID inboxId : inboxes) {
+        // Null: the tenant is suspended or has no chat, so nothing can be taken
+        boolean blocked = inboxes == null;
+        for (UUID inboxId : blocked ? List.<UUID>of() : inboxes) {
             Offer offer = Offer.MADE;
             while (offers < MAX_PER_TENANT && offer == Offer.MADE) {
                 offer = scope.tenant(tenantId, () -> offerNext(tenantId, inboxId));

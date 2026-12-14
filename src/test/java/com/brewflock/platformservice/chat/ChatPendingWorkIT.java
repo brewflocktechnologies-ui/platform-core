@@ -75,6 +75,19 @@ class ChatPendingWorkIT extends ChatAgentIT {
     }
 
     @Test
+    void workOfAnUnavailableTenantIsNotDueAtOnce() {
+        agent(3);
+        String id = conversation(visitor());
+        admin.update("UPDATE platform.tenant SET status = 'SUSPENDED' WHERE id = ?::uuid", tenant);
+
+        dispatcher.tick();
+
+        assertThat(assignment(id)).isNull();
+        assertThat(count("SELECT count(*) FROM platform.chat_pending_work WHERE tenant_id = ?::uuid "
+                + "AND kind = 'DISPATCH' AND due_at > now()", tenant)).isEqualTo(1);
+    }
+
+    @Test
     void theNoteIsClearedWhenNothingIsLeft() {
         agent(3);
         String id = conversation(visitor());
