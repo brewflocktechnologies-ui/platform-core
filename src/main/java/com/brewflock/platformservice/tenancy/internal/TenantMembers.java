@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.tenancy.internal;
 
+import com.brewflock.platformservice.authorization.Permissions;
 import com.brewflock.platformservice.tenancy.TenantAccess;
 import com.brewflock.platformservice.tenancy.TenantContext;
 import com.brewflock.platformservice.tenancy.TenantMembershipRevoked;
@@ -19,9 +20,6 @@ import java.util.UUID;
 @Service
 public class TenantMembers {
 
-    private static final String READ = "tenant.read";
-    private static final String MANAGE_TENANT = "tenant.manage";
-    private static final String MANAGE_MEMBERS = "member.manage";
 
     public record Page<T>(List<T> items, int page, int size, long total) {
     }
@@ -39,11 +37,11 @@ public class TenantMembers {
     }
 
     public Tenant current(Jwt token, UUID tenantId) {
-        return access.read(token, tenantId, READ, context -> store.tenant(tenantId).orElseThrow());
+        return access.read(token, tenantId, Permissions.TENANT_READ, context -> store.tenant(tenantId).orElseThrow());
     }
 
     public Tenant rename(Jwt token, UUID tenantId, String name) {
-        return access.change(token, tenantId, MANAGE_TENANT, context -> {
+        return access.change(token, tenantId, Permissions.TENANT_MANAGE, context -> {
             store.rename(tenantId, name, context.userId());
             store.record(tenantId, context.userId(), "tenant.updated", "tenant", tenantId, null);
             return store.tenant(tenantId).orElseThrow();
@@ -51,13 +49,13 @@ public class TenantMembers {
     }
 
     public Page<Membership> list(Jwt token, UUID tenantId, int page, int size) {
-        return access.read(token, tenantId, MANAGE_MEMBERS, context -> new Page<>(
+        return access.read(token, tenantId, Permissions.MEMBER_MANAGE, context -> new Page<>(
                 store.memberships(tenantId, size, (long) page * size), page, size, store.membershipCount(tenantId)));
     }
 
     /** Adding a member again with the same role changes nothing; a revoked member is brought back. */
     public Membership add(Jwt token, UUID tenantId, UUID userId, MemberRole role) {
-        return access.change(token, tenantId, MANAGE_MEMBERS, context -> {
+        return access.change(token, tenantId, Permissions.MEMBER_MANAGE, context -> {
             requireOwnerRight(context, role == MemberRole.OWNER);
             var existing = store.membershipOf(tenantId, userId);
             if (existing.filter(Membership::active).isPresent()) {
@@ -82,7 +80,7 @@ public class TenantMembers {
     }
 
     public Membership changeRole(Jwt token, UUID tenantId, UUID membershipId, MemberRole role) {
-        return access.change(token, tenantId, MANAGE_MEMBERS, context -> {
+        return access.change(token, tenantId, Permissions.MEMBER_MANAGE, context -> {
             Membership member = require(tenantId, membershipId);
             requireOwnerRight(context, member.owner() || role == MemberRole.OWNER);
             if (!member.active()) {
@@ -98,7 +96,7 @@ public class TenantMembers {
     }
 
     public Membership revoke(Jwt token, UUID tenantId, UUID membershipId) {
-        return access.change(token, tenantId, MANAGE_MEMBERS, context -> {
+        return access.change(token, tenantId, Permissions.MEMBER_MANAGE, context -> {
             Membership member = require(tenantId, membershipId);
             requireOwnerRight(context, member.owner());
             if (member.status() == MembershipStatus.REVOKED) {
@@ -119,7 +117,7 @@ public class TenantMembers {
 
     // Only someone who may manage the tenant (an owner) makes, changes or removes owners
     private static void requireOwnerRight(TenantContext context, boolean concernsOwner) {
-        if (concernsOwner && !context.may(MANAGE_TENANT)) {
+        if (concernsOwner && !context.may(Permissions.TENANT_MANAGE)) {
             throw new DomainException(DomainException.Kind.DENIED, "Only an owner manages owners");
         }
     }

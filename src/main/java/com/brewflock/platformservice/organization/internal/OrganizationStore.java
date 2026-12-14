@@ -6,7 +6,6 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -169,10 +168,5 @@ class OrganizationStore {
                         + "WHERE tenant_id = :tenant AND user_id = :user AND status = 'ACTIVE' RETURNING id")
                 .param("tenant", tenant).param("user", user).param("actor", actor.toString())
                 .query(UUID.class).list();
-    }
-
-    Set<String> permissions(Level level, Role role) {
-        return Set.copyOf(jdbc.sql("SELECT permission_code FROM platform.role_permission WHERE role_code = :role")
-                .param("role", level.code(role)).query(String.class).list());
     }
 }

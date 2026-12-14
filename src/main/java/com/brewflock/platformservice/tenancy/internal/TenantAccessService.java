@@ -1,17 +1,13 @@
 package com.brewflock.platformservice.tenancy.internal;
 
+import com.brewflock.platformservice.authorization.AuthorizationService;
 import com.brewflock.platformservice.identity.IdentityFacade;
 import com.brewflock.platformservice.tenancy.TenantAccess;
 import com.brewflock.platformservice.tenancy.TenantContext;
-import com.brewflock.platformservice.tenancy.internal.domain.Membership;
-import com.brewflock.platformservice.tenancy.internal.domain.Tenant;
-import com.brewflock.platformservice.problem.DomainException;
-import com.brewflock.platformservice.tenancy.internal.domain.TenantStatus;
 import org.slf4j.MDC;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -21,14 +17,14 @@ class TenantAccessService implements TenantAccess {
     private final IdentityFacade identity;
     private final TenantTransaction transaction;
     private final TenantStore store;
-    private final TenancyTelemetry telemetry;
+    private final AuthorizationService authorization;
 
     TenantAccessService(IdentityFacade identity, TenantTransaction transaction, TenantStore store,
-                        TenancyTelemetry telemetry) {
+                        AuthorizationService authorization) {
         this.identity = identity;
         this.transaction = transaction;
         this.store = store;
-        this.telemetry = telemetry;
+        this.authorization = authorization;
     }
 
     @Override
@@ -59,21 +55,7 @@ class TenantAccessService implements TenantAccess {
     }
 
     private TenantContext authorize(UUID tenantId, UUID userId, String permission) {
-        Membership membership = store.membershipOf(tenantId, userId).filter(Membership::active)
-                .orElseThrow(() -> denied("no_membership"));
-        if (store.tenant(tenantId).map(Tenant::status).orElse(null) != TenantStatus.ACTIVE) {
-            throw denied("tenant_inactive");
-        }
-        Set<String> permissions = store.permissions(membership.role());
-        if (!permissions.contains(permission)) {
-            throw denied("permission");
-        }
-        return new TenantContext(tenantId, userId, membership.id(), permissions);
-    }
-
-    // The same answer for every reason: a caller learns nothing about a tenant they are not part of
-    private DomainException denied(String reason) {
-        telemetry.denied(reason);
-        return new DomainException(DomainException.Kind.DENIED, "Access denied");
+        var grant = authorization.requireTenant(userId, tenantId, permission);
+        return new TenantContext(tenantId, userId, grant.membershipId(), grant.permissions());
     }
 }

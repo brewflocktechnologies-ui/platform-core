@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `platform-core-service`: the core API of a multi-tenant support SaaS platform. Spring Boot 4.1 / Java 25 / Spring Data JPA on PostgreSQL, built with Maven (no wrapper; use the system `mvn`). It is also compiled to a GraalVM native image, which constrains how code is written (see "Native image").
 
-Today its modules are `config` (security, OpenAPI, telemetry, `Allow`-header filter), `identity` (Keycloak access tokens, the global platform user), `tenancy` (tenant registry, memberships, `X-Tenant-ID` selection), `organization` (organizations, workspaces and their memberships) and `problem` (domain refusals as RFC 9457). Resource authorization (OpenFGA) and chat are later phases.
+Today its modules are `config` (security, OpenAPI, telemetry, `Allow`-header filter), `identity` (Keycloak access tokens, the global platform user), `tenancy` (tenant registry, memberships, `X-Tenant-ID` selection), `organization` (organizations, workspaces and their memberships) and `problem` (domain refusals as RFC 9457). `authorization` (`AuthorizationService`, `Permissions`) is the one place that evaluates memberships and role permissions. Chat is a later phase.
 
 The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its neighbours own the rest:
 
@@ -88,7 +88,7 @@ Tables use `uuid` ids and `timestamptz`; the audit column is `updated_by`. Tenan
 
 ## Architecture
 
-Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals. `identity` exposes `IdentityFacade` and `IdentityPrincipal`. `tenancy` (depends on identity) exposes `TenantAccess` and `TenantContext`: all work inside a tenant goes through them. `tenancy` also offers `TenantAudit`, `IdempotencyKeys` and the `TenantMembershipRevoked` event. `organization` exposes nothing: a tenant role applies everywhere in the tenant, an organization admin's also in its workspaces, and entering a workspace needs explicit membership. The rest of each module is in its `internal` package.
+Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals. `identity` exposes `IdentityFacade` and `IdentityPrincipal`. `tenancy` (depends on identity) exposes `TenantAccess` and `TenantContext`: all work inside a tenant goes through them. `authorization` depends only on `problem`; `tenancy` and `organization` ask it and never evaluate roles themselves. `tenancy` also offers `TenantAudit`, `IdempotencyKeys` and the `TenantMembershipRevoked` event. `organization` exposes nothing: a tenant role applies everywhere in the tenant, an organization admin's also in its workspaces, and entering a workspace needs explicit membership. The rest of each module is in its `internal` package.
 
 The service keeps no in-process state (no cache, counter or session), so several instances can run.
 
