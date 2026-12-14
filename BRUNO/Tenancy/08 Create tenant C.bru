@@ -1,0 +1,32 @@
+meta {
+  name: 08 Create tenant C
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idempotencyC}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "{{tenantKeyC}}", "name": "Bruno tenantKeyC", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("tenantC", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+  res.body.status: eq ACTIVE
+}

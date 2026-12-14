@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `platform-core-service`: the core API of a multi-tenant support SaaS platform. Spring Boot 4.1 / Java 25 / Spring Data JPA on PostgreSQL, built with Maven (no wrapper; use the system `mvn`). It is also compiled to a GraalVM native image, which constrains how code is written (see "Native image").
 
-Today it has two modules: `config` (security, OpenAPI, telemetry, `Allow`-header filter) and `identity` (Keycloak access tokens, the global `platform_user` / `external_identity` mapping, `GET /api/v1/me`). Tenancy, authorization and chat are later phases.
+Today it has three modules: `config` (security, OpenAPI, telemetry, `Allow`-header filter), `identity` (Keycloak access tokens, the global platform user, `GET /api/v1/me`) and `tenancy` (tenant registry and lifecycle, memberships, tenant selection with `X-Tenant-ID`). Organizations, workspaces, resource authorization and chat are later phases.
 
 The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its neighbours own the rest:
 
@@ -16,7 +16,7 @@ The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its n
 | Local stack | `INFRA\platform-infra` | Every local container (Postgres `platform-db-local`, Traefik, SonarQube, Microcks and the other shared services); Docker network `platform-local` |
 | This service | `BE\platform-core` | The app and its container |
 
-Repo skills in `.claude/skills/` cover the recurring work (`keycloak-jwt-security`, `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
+Repo skills in `.claude/skills/` cover the recurring work (`tenant-context-and-rls`, `keycloak-jwt-security`, `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
 
 ## Commands
 
@@ -82,19 +82,19 @@ Off or local unless the environment says otherwise; collected by `INFRA\platform
 
 Schema and database are both named `platform` and belong to `DB\platform-db`. This service never creates or alters anything: `ddl-auto=none`, no migration tool, no SQL files. A needed table, column or grant is a change in that repo.
 
-The app logs in as `platform_app` (data access only), a member of `platform_app_rw`, whose rights are granted **table by table** in platform-db's migrations: a table may be read-only (`tenant`) or have no `DELETE`. Check its `*_grant.sql` before writing to it. The role carries session limits set in platform-db's `deploy/ops/bootstrap/roles.sql`: `statement_timeout` 60 s (keep the JDBC `socketTimeout` above it), `lock_timeout` 10 s and `idle_in_transaction_session_timeout` 60 s.
+The app logs in as `platform_app` (data access only), a member of `platform_app_rw`, whose rights are granted **table by table** in platform-db's migrations: a table may be read-only (the reference tables) or have no `DELETE`. Check its `*_grant.sql` before writing to it. The role carries session limits set in platform-db's `deploy/ops/bootstrap/roles.sql`: `statement_timeout` 60 s (keep the JDBC `socketTimeout` above it), `lock_timeout` 10 s and `idle_in_transaction_session_timeout` 60 s.
 
-Tables use `uuid` ids and `timestamptz`; the audit column is `updated_by`. Tenant-owned tables carry `tenant_id` and have forced row-level security keyed on the session setting `app.tenant_id`, set per transaction with `set_config('app.tenant_id', ?, true)`; without it `platform_app` sees no rows. `tenant`, `platform_user`, `external_identity` and the reference tables are global.
+Tables use `uuid` ids and `timestamptz`; the audit column is `updated_by`. Tenant-owned tables carry `tenant_id` and have forced row-level security keyed on the session setting `app.tenant_id`, set per transaction with `set_config('app.tenant_id', ?, true)`; without it `platform_app` sees no rows. `tenant` is scoped to its own `id`. `platform_user`, `external_identity` and the reference tables are global. A user's own memberships and tenants are readable through `app.user_id` while no tenant is set.
 
 ## Architecture
 
-Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals. `identity` exposes `IdentityFacade` and `IdentityPrincipal`; the rest is in `identity.internal`.
+Each top-level package is a Spring Modulith module; `ModularityTest` fails on a cycle or on use of another module's internals. `identity` exposes `IdentityFacade` and `IdentityPrincipal`. `tenancy` (depends on identity) exposes `TenantAccess` and `TenantContext`: all work inside a tenant goes through them. The rest of each module is in its `internal` package.
 
 The service keeps no in-process state (no cache, counter or session), so several instances can run.
 
 ### Security
 
-`SecurityConfig` defines four ordered filter chains: `/bootui/**` (dev console), Swagger/OpenAPI paths (only when `app.docs.enabled=true`), `/api/**`, and everything else. `/api/**` needs a Keycloak access token (signature, expiry, issuer, audience and `typ: Bearer`); 401 and 403 are `{"error": ...}`. Spring exempts bearer requests from CSRF. The last chain is stateless with HTTP Basic: health and info are `permitAll`, `/actuator/prometheus` is open on the metrics port only, other actuator endpoints require the in-memory `admin` user (password from `ADMIN_PASSWORD`), and every other path is `denyAll`, so a new path prefix outside `/api/**` must be opened in `apiSecurityChain` on purpose. It sends a strict `default-src 'none'` CSP and the two UI chains a relaxed same-origin one, so a new browser-rendered path needs its own matcher or it will render blank. CSRF protection is on for every chain with no exemption (`csrf.spa()`): any read sets the `XSRF-TOKEN` cookie, and every POST, PUT, PATCH or DELETE must send it back in `X-XSRF-TOKEN`, or gets 403. A non-browser client may use any matching cookie and header pair. `AllowHeaderFilter` strips TRACE/TRACK from `Allow` headers.
+`SecurityConfig` defines four ordered filter chains: `/bootui/**` (dev console), Swagger/OpenAPI paths (only when `app.docs.enabled=true`), `/api/**`, and everything else. `/api/**` needs a Keycloak access token (signature, expiry, issuer, audience and `typ: Bearer`). Errors are RFC 9457 problem details. `/api/v1/tenants/**` additionally needs the realm role `platform-admin`; nothing else is read from the token about tenants. Spring exempts bearer requests from CSRF. The last chain is stateless with HTTP Basic: health and info are `permitAll`, `/actuator/prometheus` is open on the metrics port only, other actuator endpoints require the in-memory `admin` user (password from `ADMIN_PASSWORD`), and every other path is `denyAll`, so a new path prefix outside `/api/**` must be opened in `apiSecurityChain` on purpose. It sends a strict `default-src 'none'` CSP and the two UI chains a relaxed same-origin one, so a new browser-rendered path needs its own matcher or it will render blank. CSRF protection is on for every chain with no exemption (`csrf.spa()`): any read sets the `XSRF-TOKEN` cookie, and every POST, PUT, PATCH or DELETE must send it back in `X-XSRF-TOKEN`, or gets 403. A non-browser client may use any matching cookie and header pair. `AllowHeaderFilter` strips TRACE/TRACK from `Allow` headers.
 
 ### Native image
 
@@ -106,6 +106,6 @@ Reflection is not free here. A JSON request or response type that Spring cannot 
 
 ## Tests
 
-`IdentityIT` covers `/api/v1/me` on the real schema with a test signing key. `config` has unit tests (`SecurityConfigTest` runs the real filter chains with MockMvc). `PlatformServiceApplicationTests` is a wiring smoke test on the `test` profile (in-memory H2 with `create-drop`); H2 has no row-level security, so it proves nothing about a schema mapping.
+`IdentityIT`, `TenancyIT` and `PoolIsolationIT` run on the real schema (ddl and dml) with a test signing key. The API contract is `docs/phase4/openapi.yaml`, compared with the served spec by `TenancyIT`. `config` has unit tests (`SecurityConfigTest` runs the real filter chains with MockMvc). `PlatformServiceApplicationTests` is a wiring smoke test on the `test` profile (in-memory H2 with `create-drop`); H2 has no row-level security, so it proves nothing about a schema mapping.
 
-A mapping or query is proven only by an `*IT` test (`mvn verify`, needs Docker) on `PlatformDatabase`: a Postgres 18 Testcontainer with platform-db's `ddl` migrations from `PLATFORM_DB_MIGRATIONS_DIR` (default `../../DB/platform-db/db/migrations`), skipped when that directory is missing. Like `roles.sql`, it makes `platform_app` a member of `platform_app_rw`, so grants are the real ones.
+A mapping or query is proven only by an `*IT` test (`mvn verify`, needs Docker) on `PlatformDatabase`: a Postgres 18 Testcontainer with platform-db's migrations from `PLATFORM_DB_MIGRATIONS_DIR` (default `../../DB/platform-db/db/migrations`), skipped when that directory is missing. Like `roles.sql`, it makes `platform_app` a member of `platform_app_rw`, so grants are the real ones.

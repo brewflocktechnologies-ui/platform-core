@@ -1,0 +1,20 @@
+meta {
+  name: 12 My tenants
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me/tenants?size=100
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: gte 2
+}

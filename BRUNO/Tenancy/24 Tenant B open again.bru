@@ -1,0 +1,23 @@
+meta {
+  name: 24 Tenant B open again
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenant
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantB}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 200
+}

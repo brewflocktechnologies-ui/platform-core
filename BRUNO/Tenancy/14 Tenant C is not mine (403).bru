@@ -1,0 +1,24 @@
+meta {
+  name: 14 Tenant C is not mine (403)
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenant
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantC}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+  res.body.detail: eq Access denied
+}

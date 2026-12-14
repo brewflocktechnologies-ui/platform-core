@@ -1,0 +1,24 @@
+meta {
+  name: 18 Revoke user in tenant A
+  type: http
+  seq: 18
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/memberships/{{membershipA}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq REVOKED
+}

@@ -1,0 +1,27 @@
+meta {
+  name: 25 An invalid request is refused (400)
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: bruno-invalid-request
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "Not Valid", "name": "", "ownerUserId": "{{adminUserId}}"}
+}
+
+assert {
+  res.status: eq 400
+}

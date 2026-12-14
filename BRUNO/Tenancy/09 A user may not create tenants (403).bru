@@ -1,0 +1,27 @@
+meta {
+  name: 09 A user may not create tenants (403)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idempotencyC}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+body:json {
+  {"tenantKey": "{{tenantKeyC}}", "name": "Bruno tenantKeyC", "ownerUserId": "{{adminUserId}}"}
+}
+
+assert {
+  res.status: eq 403
+}

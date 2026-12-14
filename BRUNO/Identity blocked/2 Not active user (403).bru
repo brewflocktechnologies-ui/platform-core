@@ -16,5 +16,5 @@ auth:bearer {
 
 assert {
   res.status: eq 403
-  res.body.error: eq Access denied
+  res.body.detail: eq Access denied
 }

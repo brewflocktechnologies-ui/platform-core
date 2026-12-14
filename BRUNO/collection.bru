@@ -11,6 +11,10 @@ docs {
      - **Local Gateway**: through Traefik as `api.platform.localhost` (sent as the `Host` header to `http://localhost`). Returns 503 for up to 10 seconds after the app starts, until the gateway's health check passes.
      - **Local Direct**: `http://localhost:8081`, straight to the process (`PORT` in `.env`).
 
+  ## Tenancy folder
+
+  Needs the identity profile started with `scripts/up-local.sh identity`, which also creates the local platform administrator `admin@example.test`. It creates three tenants under fresh keys on every run and leaves them in the local database.
+
   ## Identity folder
 
   Needs the identity profile (`docker compose --profile identity up -d`) and `BRUNO/.env` (copy `.env.example`). Run the folder in order: it signs in, then calls `GET /api/v1/me`. Request 11 needs `EXPIRED_ACCESS_TOKEN` in `BRUNO/.env`. The folder `Identity blocked` is run on its own after setting the test user to `SUSPENDED` or `DELETED` in `platform.platform_user`; set it back to `ACTIVE` afterwards. A forged signature under the right key id is covered by `IdentityIT`. Request 8 shows that another realm is refused; its token also has another signing key, so the issuer check on its own is covered by `IdentityIT`.

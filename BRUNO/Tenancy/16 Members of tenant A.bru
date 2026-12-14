@@ -1,0 +1,28 @@
+meta {
+  name: 16 Members of tenant A
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/api/v1/memberships
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:post-response {
+  bru.setVar("ownerMembership", res.body.items.find(m => m.role === "OWNER").id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 2
+}

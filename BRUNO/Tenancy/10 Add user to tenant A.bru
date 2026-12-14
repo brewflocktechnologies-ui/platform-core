@@ -1,0 +1,32 @@
+meta {
+  name: 10 Add user to tenant A
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{userUserId}}", "role": "MEMBER"}
+}
+
+script:post-response {
+  bru.setVar("membershipA", res.body.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq ACTIVE
+}
