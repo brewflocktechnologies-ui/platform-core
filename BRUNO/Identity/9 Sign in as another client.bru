@@ -1,0 +1,26 @@
+meta {
+  name: 9 Sign in as another client
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{tokenUrl}}
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: admin-cli
+  username: dev@example.test
+  password: {{process.env.KEYCLOAK_TEST_USER_PASSWORD}}
+}
+
+script:post-response {
+  bru.setVar("otherAudienceToken", res.body.access_token);
+}
+
+assert {
+  res.status: eq 200
+}
