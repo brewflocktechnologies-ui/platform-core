@@ -20,7 +20,13 @@ public enum ChatError {
     BUSY(Kind.CONFLICT, "Changed by someone else: try again"),
     MESSAGE_TOO_LARGE(Kind.TOO_LARGE, "A message is at most 8192 bytes"),
     CURSOR_OUT_OF_RANGE(Kind.UNPROCESSABLE, "There is no such message yet"),
-    INBOX_NOT_AVAILABLE(Kind.UNPROCESSABLE, "The inbox is not available");
+    INBOX_NOT_AVAILABLE(Kind.UNPROCESSABLE, "The inbox is not available"),
+    AGENT_INVALID(Kind.UNPROCESSABLE, "Not an agent of this workspace"),
+    AGENT_NOT_ELIGIBLE(Kind.CONFLICT, "You cannot take this now"),
+    CAPACITY_UNAVAILABLE(Kind.CONFLICT, "You have no free slot"),
+    QUEUE_ENTRY_NOT_WAITING(Kind.CONFLICT, "No longer waiting"),
+    OFFER_EXPIRED(Kind.CONFLICT, "The offer has expired"),
+    ASSIGNMENT_STATE_CONFLICT(Kind.CONFLICT, "The assignment is no longer offered");
 
     private final Kind kind;
     private final String message;

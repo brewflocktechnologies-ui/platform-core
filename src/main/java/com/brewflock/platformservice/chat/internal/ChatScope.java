@@ -97,6 +97,24 @@ public class ChatScope {
         }));
     }
 
+    /** An active member with chat enabled, for the caller's own routes, which name no workspace. */
+    public <T> T agent(Jwt token, UUID tenantId, Function<UUID, T> work) {
+        return retrying(() -> tenants.read(token, tenantId, Permissions.TENANT_READ, context -> {
+            requireChat(tenantId);
+            return work.apply(context.userId());
+        }));
+    }
+
+    /** Whether this user may handle the workspace's chats now. In the tenant's transaction. */
+    public boolean handles(UUID tenantId, UUID userId, UUID workspaceId) {
+        return authorization.insideWorkspace(userId, tenantId, workspaceId).contains(Permissions.CHAT_AGENT);
+    }
+
+    /** Whether the tenant is active and has chat, for workers. In the tenant's transaction. */
+    public boolean chatAvailable(UUID tenantId) {
+        return tenantWork.active() && capabilities.allows(tenantId, Capability.HUMAN_CHAT);
+    }
+
     /** A valid session of a usable widget site, from one of its origins. */
     public <T> T customer(String sessionToken, String origin, Function<Visitor, T> work) {
         UUID tenantId = Secrets.tenantOf(sessionToken).orElseThrow(ChatError.SESSION_INVALID::refuse);

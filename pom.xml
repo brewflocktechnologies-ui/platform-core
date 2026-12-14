@@ -172,6 +172,8 @@
 					<systemPropertyVariables>
 						<app.metrics.port>0</app.metrics.port>
 						<logging.file.name></logging.file.name>
+						<!-- Chat tests tick the workers themselves -->
+						<app.chat.workers-enabled>false</app.chat.workers-enabled>
 					</systemPropertyVariables>
 				</configuration>
 			</plugin>
@@ -183,6 +185,8 @@
 					<systemPropertyVariables>
 						<app.metrics.port>0</app.metrics.port>
 						<logging.file.name></logging.file.name>
+						<!-- Chat tests tick the workers themselves -->
+						<app.chat.workers-enabled>false</app.chat.workers-enabled>
 					</systemPropertyVariables>
 				</configuration>
 			</plugin>

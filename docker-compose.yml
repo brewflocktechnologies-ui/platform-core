@@ -32,6 +32,10 @@ services:
       # Chat
       CHAT_SESSION_TTL: ${CHAT_SESSION_TTL:-24h}
       CHAT_STAFF_ORIGINS: ${CHAT_STAFF_ORIGINS:-}
+      CHAT_OFFER_TTL: ${CHAT_OFFER_TTL:-30s}
+      CHAT_PRESENCE_LEASE: ${CHAT_PRESENCE_LEASE:-45s}
+      CHAT_WORKERS_ENABLED: ${CHAT_WORKERS_ENABLED:-true}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
       # Telemetry: JSON to stdout; metrics port open inside Docker only; traces to Alloy. The image always
       # has the exporter: TRACING_SAMPLE_RATE=0 stops sending (a caller's own sampled traces excepted).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs

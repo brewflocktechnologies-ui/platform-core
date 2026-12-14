@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.chat.internal.web;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -55,6 +56,18 @@ final class Payloads {
     }
 
     record NewReadCursor(@NotNull @Min(0) Long lastReadSeq) {
+    }
+
+    record AgentStatus(@NotNull @Pattern(regexp = "AVAILABLE|BUSY|AWAY|BREAK|OFFLINE") String status) {
+    }
+
+    record AgentCapacity(@NotNull @Min(0) @Max(50) Integer maxConcurrent) {
+    }
+
+    record InboxMembership(@NotNull Boolean enabled) {
+    }
+
+    record Transfer(@NotNull UUID toInboxId) {
     }
 
     static void oneDirection(Long beforeSeq, Long afterSeq) {

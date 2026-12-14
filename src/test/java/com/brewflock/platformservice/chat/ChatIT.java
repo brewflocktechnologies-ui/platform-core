@@ -113,7 +113,7 @@ abstract class ChatIT {
         return reply.string("id");
     }
 
-    private void add(String unit, Person person, String role) {
+    void add(String unit, Person person, String role) {
         Reply reply = staff("POST", "/api/v1/" + unit + "/memberships", owner,
                 "{\"userId\":\"" + person.userId() + "\",\"role\":\"" + role + "\"}");
         assertThat(reply.status()).as(reply.text()).isEqualTo(200);
@@ -203,8 +203,7 @@ abstract class ChatIT {
     }
 
     /**
-     * What accepting an offer leaves behind (assignment itself is a later package): the agent's participant
-     * and an ACTIVE assignment.
+     * What claiming leaves behind, without going through an agent's enrolment.
      */
     void assign(String conversationId, Person agent) {
         admin.update("INSERT INTO platform.chat_agent (tenant_id, user_id) VALUES (?::uuid, ?::uuid) "
@@ -216,5 +215,11 @@ abstract class ChatIT {
                         + "queue_entry_id, agent_user_id, status, source) SELECT tenant_id, workspace_id, "
                         + "conversation_id, id, ?::uuid, 'ACTIVE', 'MANUAL_PICK' FROM platform.chat_queue_entry "
                         + "WHERE conversation_id = ?::uuid", agent.userId(), conversationId);
+        admin.update("UPDATE platform.chat_queue_entry SET status = 'CONSUMED' WHERE conversation_id = ?::uuid",
+                conversationId);
+        admin.update("UPDATE platform.chat_conversation SET handling_state = 'HUMAN_ACTIVE' WHERE id = ?::uuid",
+                conversationId);
+        admin.update("UPDATE platform.chat_agent SET active_count = active_count + 1 "
+                + "WHERE tenant_id = ?::uuid AND user_id = ?::uuid", tenant, agent.userId());
     }
 }

@@ -528,6 +528,211 @@ paths:
         "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
         "404": { description: "CHAT_NOT_FOUND" }
         "422": { description: "CHAT_CURSOR_OUT_OF_RANGE" }
+  /api/v1/chat/agents/me:
+    get:
+      summary: "The caller as an agent"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Agent", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAgent" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+  /api/v1/chat/agents/me/status:
+    put:
+      summary: "Set the workforce status; only AVAILABLE gets offers or may claim"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatAgentStatus" } } }
+      responses:
+        "200": { description: "Agent", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAgent" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+  /api/v1/chat/agents/me/sessions/{clientSessionId}:
+    put:
+      summary: "Heartbeat, every 15 s, one per browser tab"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: clientSessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Lease", content: { application/json: { schema: { $ref: "#/components/schemas/ChatLease" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+    delete:
+      summary: "End this tab's session"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: clientSessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "204": { description: "Disconnected, also if unknown" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+  /api/v1/chat/agents/me/offers:
+    get:
+      summary: "The caller's unanswered offers"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Offers", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ChatAssignment" } } } } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+  /api/v1/chat/agents/me/conversations:
+    get:
+      summary: "Conversations the caller has accepted"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Conversations", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ChatStaffConversation" } } } } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ENABLED or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND: not enrolled as agent" }
+  /api/v1/chat/workspaces/{workspaceId}/agents:
+    get:
+      summary: "The workspace's agents (chat.configure or chat.supervise)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Agents", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ChatAgent" } } } } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+  /api/v1/chat/workspaces/{workspaceId}/agents/{userId}:
+    put:
+      summary: "Enrol a member as agent or change their capacity (chat.configure)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatAgentCapacity" } } }
+      responses:
+        "200": { description: "Agent", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAgent" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "422": { description: "CHAT_AGENT_INVALID" }
+  /api/v1/chat/workspaces/{workspaceId}/inboxes/{inboxId}/agents/{userId}:
+    put:
+      summary: "Put an agent into an inbox or take them out (chat.configure)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: inboxId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatInboxMembership" } } }
+      responses:
+        "200": { description: "Agent", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAgent" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "422": { description: "CHAT_AGENT_INVALID" }
+  /api/v1/chat/workspaces/{workspaceId}/inboxes/{inboxId}/queue:
+    get:
+      summary: "Waiting conversations, oldest first (an agent of the inbox, or chat.supervise)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: inboxId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: "Queue", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ChatQueueEntry" } } } } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+  /api/v1/chat/workspaces/{workspaceId}/queue-entries/{entryId}/claim:
+    post:
+      summary: "Take a waiting entry; repeating it changes nothing"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Active, manually picked", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAssignment" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "409": { description: "CHAT_QUEUE_ENTRY_NOT_WAITING, CHAT_CAPACITY_UNAVAILABLE, CHAT_AGENT_NOT_ELIGIBLE or CHAT_BUSY" }
+  /api/v1/chat/workspaces/{workspaceId}/assignments/{assignmentId}/accept:
+    post:
+      summary: "The offered agent answers (accept); repeating it changes nothing"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: assignmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Assignment", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAssignment" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "409": { description: "CHAT_OFFER_EXPIRED, CHAT_ASSIGNMENT_STATE_CONFLICT, CHAT_AGENT_NOT_ELIGIBLE or CHAT_BUSY" }
+  /api/v1/chat/workspaces/{workspaceId}/assignments/{assignmentId}/decline:
+    post:
+      summary: "The offered agent answers (decline); repeating it changes nothing"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: assignmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Assignment", content: { application/json: { schema: { $ref: "#/components/schemas/ChatAssignment" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "409": { description: "CHAT_OFFER_EXPIRED, CHAT_ASSIGNMENT_STATE_CONFLICT, CHAT_AGENT_NOT_ELIGIBLE or CHAT_BUSY" }
+  /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/close:
+    post:
+      summary: "Close (the assigned agent or chat.supervise); closed stays as it is"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Conversation", content: { application/json: { schema: { $ref: "#/components/schemas/ChatStaffConversation" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ASSIGNED, CHAT_FORBIDDEN or CHAT_NOT_ENABLED" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "409": { description: "CHAT_BUSY" }
+  /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/transfer:
+    post:
+      summary: "Queue it in another inbox of the workspace (the assigned agent or chat.supervise)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatTransfer" } } }
+      responses:
+        "200": { description: "Conversation, queued", content: { application/json: { schema: { $ref: "#/components/schemas/ChatStaffConversation" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ASSIGNED, CHAT_FORBIDDEN or CHAT_NOT_ENABLED" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "409": { description: "CHAT_CONVERSATION_CLOSED or CHAT_BUSY" }
+        "422": { description: "CHAT_INBOX_NOT_AVAILABLE" }
   /api/v1/chat/widget/bootstrap:
     post:
       summary: "Start or renew a customer session. A Keycloak access token is optional"
@@ -703,5 +908,13 @@ components:
     ChatMessage: { type: object, properties: { id: { type: string, format: uuid }, conversationId: { type: string, format: uuid }, seq: { type: integer, format: int64 }, senderType: { type: string, enum: [CUSTOMER, AGENT] }, participantId: { type: string, format: uuid }, clientMessageId: { type: string, format: uuid }, body: { type: string }, createdAt: { type: string, format: date-time } } }
     ChatMessagePage: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ChatMessage" } }, lastMessageSeq: { type: integer, format: int64 }, hasMore: { type: boolean } } }
     ChatReadCursor: { type: object, properties: { conversationId: { type: string, format: uuid }, lastReadSeq: { type: integer, format: int64 } } }
+    ChatAgentStatus: { type: object, required: [status], properties: { status: { type: string, enum: [AVAILABLE, BUSY, AWAY, BREAK, OFFLINE] } } }
+    ChatAgentCapacity: { type: object, required: [maxConcurrent], properties: { maxConcurrent: { type: integer, minimum: 0, maximum: 50 } } }
+    ChatInboxMembership: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+    ChatTransfer: { type: object, required: [toInboxId], properties: { toInboxId: { type: string, format: uuid } } }
+    ChatAgent: { type: object, properties: { userId: { type: string, format: uuid }, status: { type: string }, maxConcurrent: { type: integer }, activeCount: { type: integer }, reservedCount: { type: integer }, connected: { type: boolean }, inboxIds: { type: array, items: { type: string, format: uuid } } } }
+    ChatLease: { type: object, properties: { clientSessionId: { type: string, format: uuid }, leaseExpiresAt: { type: string, format: date-time } } }
+    ChatQueueEntry: { type: object, properties: { id: { type: string, format: uuid }, conversationId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, status: { type: string }, queuedAt: { type: string, format: date-time }, attemptCount: { type: integer }, subject: { type: string }, customerDisplayName: { type: string } } }
+    ChatAssignment: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, conversationId: { type: string, format: uuid }, queueEntryId: { type: string, format: uuid }, agentUserId: { type: string, format: uuid }, status: { type: string, enum: [OFFERED, ACTIVE, DECLINED, EXPIRED, RELEASED, REVOKED] }, source: { type: string, enum: [AUTO, MANUAL_PICK] }, offeredAt: { type: string, format: date-time }, offerExpiresAt: { type: string, format: date-time }, acceptedAt: { type: string, format: date-time }, releasedAt: { type: string, format: date-time }, subject: { type: string }, customerDisplayName: { type: string } } }
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }

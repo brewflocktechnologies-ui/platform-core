@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.chat.internal.web;
 
+import com.brewflock.platformservice.chat.internal.conversation.CloseAndTransfer;
 import com.brewflock.platformservice.chat.internal.conversation.ConversationService;
 import com.brewflock.platformservice.chat.internal.conversation.ConversationService.StaffConversation;
 import com.brewflock.platformservice.chat.internal.conversation.MessageService;
@@ -9,6 +10,7 @@ import com.brewflock.platformservice.chat.internal.conversation.MessageService.R
 import com.brewflock.platformservice.chat.internal.web.Payloads.Items;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewMessage;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewReadCursor;
+import com.brewflock.platformservice.chat.internal.web.Payloads.Transfer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -40,10 +42,12 @@ class ConversationController {
 
     private final ConversationService conversations;
     private final MessageService messages;
+    private final CloseAndTransfer lifecycle;
 
-    ConversationController(ConversationService conversations, MessageService messages) {
+    ConversationController(ConversationService conversations, MessageService messages, CloseAndTransfer lifecycle) {
         this.conversations = conversations;
         this.messages = messages;
+        this.lifecycle = lifecycle;
     }
 
     @Operation(summary = "All conversations of the workspace (chat.supervise), newest message first")
@@ -90,5 +94,20 @@ class ConversationController {
                     @PathVariable UUID workspaceId, @PathVariable UUID conversationId,
                     @Valid @RequestBody NewReadCursor request) {
         return messages.readAsAgent(token, tenantId, workspaceId, conversationId, request.lastReadSeq());
+    }
+
+    @Operation(summary = "Close (the assigned agent or chat.supervise); closed stays as it is")
+    @PostMapping("/{conversationId}/close")
+    StaffConversation close(@AuthenticationPrincipal Jwt token, @RequestHeader(TENANT) UUID tenantId,
+                            @PathVariable UUID workspaceId, @PathVariable UUID conversationId) {
+        return lifecycle.closeAsStaff(token, tenantId, workspaceId, conversationId);
+    }
+
+    @Operation(summary = "Queue it in another inbox (the assigned agent or chat.supervise)")
+    @PostMapping("/{conversationId}/transfer")
+    StaffConversation transfer(@AuthenticationPrincipal Jwt token, @RequestHeader(TENANT) UUID tenantId,
+                               @PathVariable UUID workspaceId, @PathVariable UUID conversationId,
+                               @Valid @RequestBody Transfer request) {
+        return lifecycle.transfer(token, tenantId, workspaceId, conversationId, request.toInboxId());
     }
 }

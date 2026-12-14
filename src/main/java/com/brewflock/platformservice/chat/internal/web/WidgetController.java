@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.chat.internal.web;
 
+import com.brewflock.platformservice.chat.internal.conversation.CloseAndTransfer;
 import com.brewflock.platformservice.chat.internal.conversation.ConversationService;
 import com.brewflock.platformservice.chat.internal.conversation.ConversationService.Conversation;
 import com.brewflock.platformservice.chat.internal.conversation.MessageService;
@@ -47,11 +48,14 @@ class WidgetController {
     private final WidgetSessionService sessions;
     private final ConversationService conversations;
     private final MessageService messages;
+    private final CloseAndTransfer lifecycle;
 
-    WidgetController(WidgetSessionService sessions, ConversationService conversations, MessageService messages) {
+    WidgetController(WidgetSessionService sessions, ConversationService conversations, MessageService messages,
+                     CloseAndTransfer lifecycle) {
         this.sessions = sessions;
         this.conversations = conversations;
         this.messages = messages;
+        this.lifecycle = lifecycle;
     }
 
     @Operation(summary = "Start or renew a customer session; a Keycloak token is optional")
@@ -125,6 +129,6 @@ class WidgetController {
     Conversation close(@RequestHeader(name = ORIGIN, required = false) String origin,
                        @RequestHeader(name = SESSION, required = false) String session,
                        @PathVariable UUID conversationId) {
-        return conversations.close(session, origin, conversationId);
+        return lifecycle.closeAsCustomer(session, origin, conversationId);
     }
 }

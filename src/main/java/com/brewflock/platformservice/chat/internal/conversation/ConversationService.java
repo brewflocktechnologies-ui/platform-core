@@ -14,13 +14,14 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Conversations: opened and closed by their customer, read by the workspace's staff. */
+/** Conversations: opened by their customer, read by the customer and the workspace's staff. */
 @Service
 public class ConversationService {
 
@@ -147,40 +148,13 @@ public class ConversationService {
 
     public List<Conversation> list(String session, String origin, int limit, UUID beforeId) {
         return scope.customer(session, origin, visitor ->
-                find(Caller.of(visitor), Map.of(), limit, beforeId).stream()
+                find(Caller.of(visitor), Map.of(), false, limit, beforeId).stream()
                         .map(StaffConversation::forCustomer).toList());
     }
 
     public Conversation get(String session, String origin, UUID conversationId) {
         return scope.customer(session, origin,
                 visitor -> require(Caller.of(visitor), conversationId).forCustomer());
-    }
-
-    /** Closing a closed conversation changes nothing. */
-    public Conversation close(String session, String origin, UUID conversationId) {
-        return scope.customer(session, origin, visitor -> {
-            Caller caller = Caller.of(visitor);
-            UUID tenantId = visitor.tenantId();
-            require(caller, conversationId);
-            // Lock order: queue entry, then conversation
-            var entry = jdbc.sql("SELECT id FROM platform.chat_queue_entry WHERE tenant_id = :tenant "
-                            + "AND conversation_id = :conversation AND status IN ('WAITING', 'OFFERED') "
-                            + "FOR NO KEY UPDATE")
-                    .param("tenant", tenantId).param("conversation", conversationId).query(UUID.class).optional();
-            int closed = jdbc.sql("UPDATE platform.chat_conversation SET lifecycle = 'CLOSED', "
-                            + "handling_state = 'UNASSIGNED', closed_at = clock_timestamp(), "
-                            + "close_reason = 'CUSTOMER_CLOSED', version = version + 1 "
-                            + "WHERE tenant_id = :tenant AND id = :id AND lifecycle = 'OPEN'")
-                    .param("tenant", tenantId).param("id", conversationId).update();
-            if (closed == 1) {
-                entry.ifPresent(id -> jdbc.sql("UPDATE platform.chat_queue_entry SET status = 'CANCELLED', "
-                                + "version = version + 1 WHERE tenant_id = :tenant AND id = :id")
-                        .param("tenant", tenantId).param("id", id).update());
-                outbox.add(tenantId, conversationId, "conversation.closed", entry.orElse(null), null, null);
-                outbox.due(tenantId, "OUTBOX");
-            }
-            return require(caller, conversationId).forCustomer();
-        });
     }
 
     public List<StaffConversation> listForSupervisor(Jwt token, UUID tenantId, UUID workspaceId, String lifecycle,
@@ -193,7 +167,26 @@ public class ConversationService {
             if (inboxId != null) {
                 filters.put("inbox_id", inboxId);
             }
-            return find(Caller.of(staff), filters, limit, beforeId);
+            return find(Caller.of(staff), filters, false, limit, beforeId);
+        });
+    }
+
+    /** What the caller has accepted and not yet given up, in workspaces where they still handle chats. */
+    public List<StaffConversation> listAssignedToMe(Jwt token, UUID tenantId) {
+        return scope.agent(token, tenantId, userId -> {
+            jdbc.sql("SELECT user_id FROM platform.chat_agent WHERE tenant_id = :tenant AND user_id = :user")
+                    .param("tenant", tenantId).param("user", userId).query(UUID.class).optional()
+                    .orElseThrow(ChatError.NOT_FOUND::refuse);
+            var workspaces = jdbc.sql("SELECT DISTINCT workspace_id FROM platform.chat_assignment "
+                            + "WHERE tenant_id = :tenant AND agent_user_id = :user AND status = 'ACTIVE'")
+                    .param("tenant", tenantId).param("user", userId).query(UUID.class).list();
+            // Capacity bounds what one agent holds, so there is nothing to page
+            return workspaces.stream()
+                    .filter(workspaceId -> scope.handles(tenantId, userId, workspaceId))
+                    .flatMap(workspaceId -> find(new Caller(tenantId, workspaceId, null, userId),
+                            Map.of(), true, 100, null).stream())
+                    .sorted(Comparator.comparing(StaffConversation::lastMessageAt).reversed())
+                    .toList();
         });
     }
 
@@ -204,12 +197,13 @@ public class ConversationService {
 
     /** The conversation if it is in the caller's workspace and, for a customer, theirs. */
     StaffConversation require(Caller caller, UUID conversationId) {
-        return find(caller, Map.of("id", conversationId), 1, null).stream().findFirst()
+        return find(caller, Map.of("id", conversationId), false, 1, null).stream().findFirst()
                 .orElseThrow(ChatError.NOT_FOUND::refuse);
     }
 
     // Newest last message first, keyset. Filter keys are column names written in this class, never input
-    private List<StaffConversation> find(Caller caller, Map<String, Object> filters, int limit, UUID beforeId) {
+    private List<StaffConversation> find(Caller caller, Map<String, Object> filters, boolean mine, int limit,
+                                         UUID beforeId) {
         var params = new HashMap<String, Object>();
         params.put("tenant", caller.tenantId());
         params.put("workspace", caller.workspaceId());
@@ -218,6 +212,9 @@ public class ConversationService {
         var where = new StringBuilder(" WHERE c.tenant_id = :tenant AND c.workspace_id = :workspace");
         if (caller.customer()) {
             where.append(" AND c.contact_id = :me");
+        }
+        if (mine) {
+            where.append(" AND a.agent_user_id = :me");
         }
         filters.forEach((column, value) -> {
             where.append(" AND c.").append(column).append(" = :").append(column);
