@@ -46,9 +46,4 @@ class TenancyTelemetry {
             }
         });
     }
-
-    void denied(String reason) {
-        meters.counter("tenancy.access.denied", "reason", reason).increment();
-        LOG.warn("Tenant access denied: {}", reason);
-    }
 }

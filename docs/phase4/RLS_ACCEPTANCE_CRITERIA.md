@@ -1,6 +1,6 @@
 # Phase 4: row-level security acceptance criteria
 
-Phase 4 (tenancy) is accepted only when every criterion has a test that ran, or a recorded owner decision. Builds on [PHASE4_READINESS](../audit/PHASE4_READINESS.md). Schema changes are new migrations in `platform-db`.
+Phase 4 (tenancy) is accepted only when every criterion has a test that ran, or a recorded owner decision. Builds on [PHASE4_READINESS](../audit/phase1-3/PHASE4_READINESS.md). Schema changes are new migrations in `platform-db`.
 
 ## Decisions
 

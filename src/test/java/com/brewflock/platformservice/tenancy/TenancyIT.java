@@ -298,24 +298,37 @@ class TenancyIT {
                 list.forEach(p -> parameters.add(String.valueOf(((Map<?, ?>) p).get("name"))));
             }
             operations.add(method.toString().toUpperCase() + " " + path + " " + parameters + " "
-                    + requestFields(spec, (Map<?, ?>) operation));
+                    + requestFields(spec, (Map<?, ?>) operation) + " -> " + responseFields(spec, (Map<?, ?>) operation));
         }));
         return operations;
     }
 
-    // The field names of the request body, whether written inline or referenced
+    // The field names of the request body and of the success response, written inline or referenced
     private static TreeSet<String> requestFields(Map<String, Object> spec, Map<?, ?> operation) {
-        if (!(operation.get("requestBody") instanceof Map<?, ?> body)) {
-            return new TreeSet<>();
-        }
-        Map<?, ?> schema = (Map<?, ?>) ((Map<?, ?>) ((Map<?, ?>) body.get("content")).values().iterator().next())
-                .get("schema");
-        if (schema.get("$ref") instanceof String ref) {
-            schema = (Map<?, ?>) ((Map<?, ?>) ((Map<?, ?>) spec.get("components")).get("schemas"))
-                    .get(ref.substring(ref.lastIndexOf('/') + 1));
-        }
+        return fields(spec, operation.get("requestBody"));
+    }
+
+    private static TreeSet<String> responseFields(Map<String, Object> spec, Map<?, ?> operation) {
+        Map<?, ?> responses = (Map<?, ?>) operation.get("responses");
+        // YAML and JSON both key them as text; the served spec documents a created resource as 200
+        Object success = responses.get("200") != null ? responses.get("200") : responses.get("201");
+        return fields(spec, success);
+    }
+
+    private static TreeSet<String> fields(Map<String, Object> spec, Object bodyOrResponse) {
         var fields = new TreeSet<String>();
-        ((Map<?, ?>) schema.get("properties")).keySet().forEach(k -> fields.add(k.toString()));
+        if (!(bodyOrResponse instanceof Map<?, ?> holder) || !(holder.get("content") instanceof Map<?, ?> content)) {
+            return fields;
+        }
+        Map<?, ?> schema = (Map<?, ?>) ((Map<?, ?>) content.values().iterator().next()).get("schema");
+        if (schema.get("$ref") instanceof String ref) {
+            Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) spec.get("components")).get("schemas");
+            schema = (Map<?, ?>) schemas.get(ref.substring(ref.lastIndexOf('/') + 1));
+            assertThat(schema).as("unresolved %s", ref).isNotNull();
+        }
+        if (schema.get("properties") instanceof Map<?, ?> properties) {
+            properties.keySet().forEach(k -> fields.add(k.toString()));
+        }
         return fields;
     }
 

@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.organization.internal;
 
+import com.brewflock.platformservice.authorization.Permissions;
 import com.brewflock.platformservice.problem.DomainException;
 import com.brewflock.platformservice.tenancy.TenantContext;
 import com.brewflock.platformservice.tenancy.TenantMembershipRevoked;
@@ -76,7 +77,7 @@ class Memberships {
     /** Always possible, also in a suspended or archived place: removing access is never refused for its state. */
     Member revoke(Level level, Jwt token, UUID tenantId, UUID parentId, UUID membershipId) {
         return access.change(token, tenantId, context -> access.require(access.forRemoval(level, context, parentId),
-                level == Level.ORGANIZATION ? Access.ORGANIZATION_MANAGE : Access.WORKSPACE_MEMBERS), context -> {
+                level == Level.ORGANIZATION ? Permissions.ORGANIZATION_MANAGE : Permissions.WORKSPACE_MEMBERS), context -> {
             Member member = require(level, tenantId, parentId, membershipId);
             if (!member.active()) {
                 return member;
@@ -108,10 +109,10 @@ class Memberships {
     private void requireManager(Level level, TenantContext context, UUID parentId) {
         if (level == Level.ORGANIZATION) {
             access.require(access.onOrganization(context, access.organization(context.tenantId(), parentId)),
-                    Access.ORGANIZATION_MANAGE);
+                    Permissions.ORGANIZATION_MANAGE);
         } else {
             access.require(access.onWorkspace(context, access.workspace(context.tenantId(), parentId)),
-                    Access.WORKSPACE_MEMBERS);
+                    Permissions.WORKSPACE_MEMBERS);
         }
     }
 

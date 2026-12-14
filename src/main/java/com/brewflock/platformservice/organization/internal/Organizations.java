@@ -1,5 +1,6 @@
 package com.brewflock.platformservice.organization.internal;
 
+import com.brewflock.platformservice.authorization.Permissions;
 import com.brewflock.platformservice.problem.DomainException;
 import com.brewflock.platformservice.tenancy.IdempotencyKeys;
 import com.brewflock.platformservice.tenancy.TenantContext;
@@ -36,7 +37,7 @@ class Organizations {
     /** Tenant-wide readers see all of them; everyone else those they belong to. */
     Page<Unit> organizations(Jwt token, UUID tenantId, int page, int size) {
         return access.read(token, tenantId, context -> {
-            UUID only = context.may(Access.ORGANIZATION_READ) ? null : context.userId();
+            UUID only = context.may(Permissions.ORGANIZATION_READ) ? null : context.userId();
             return new Page<>(store.organizations(tenantId, only, size, (long) page * size), page, size,
                     store.organizationCount(tenantId, only));
         });
@@ -45,14 +46,14 @@ class Organizations {
     Unit organization(Jwt token, UUID tenantId, UUID id) {
         return access.read(token, tenantId, context -> {
             Unit organization = access.organization(tenantId, id);
-            access.require(access.onOrganization(context, organization), Access.ORGANIZATION_READ);
+            access.require(access.onOrganization(context, organization), Permissions.ORGANIZATION_READ);
             return organization;
         });
     }
 
     Created createOrganization(Jwt token, UUID tenantId, String key, String name) {
         return access.change(token, tenantId,
-                context -> access.require(context.permissions(), Access.ORGANIZATION_MANAGE),
+                context -> access.require(context.permissions(), Permissions.ORGANIZATION_MANAGE),
                 context -> {
                     UUID id = UUID.randomUUID();
                     var earlier = idempotency.claim(context.userId(), key,
@@ -69,7 +70,7 @@ class Organizations {
     Unit renameOrganization(Jwt token, UUID tenantId, UUID id, String name) {
         return access.change(token, tenantId,
                 context -> access.require(access.onOrganization(context, access.organization(tenantId, id)),
-                        Access.ORGANIZATION_MANAGE),
+                        Permissions.ORGANIZATION_MANAGE),
                 context -> {
                     Unit organization = access.organization(tenantId, id);
                     requireActive(organization);
@@ -82,7 +83,7 @@ class Organizations {
     // A level's lifecycle is decided from above it: an organization by the tenant's administrators
     Unit moveOrganization(Jwt token, UUID tenantId, UUID id, Status next) {
         return access.change(token, tenantId,
-                context -> access.require(context.permissions(), Access.ORGANIZATION_MANAGE),
+                context -> access.require(context.permissions(), Permissions.ORGANIZATION_MANAGE),
                 context -> move(context, "organization", access.organization(tenantId, id), next));
     }
 
@@ -92,8 +93,8 @@ class Organizations {
         return access.read(token, tenantId, context -> {
             Unit organization = access.organization(tenantId, organizationId);
             var permissions = access.onOrganization(context, organization);
-            access.require(permissions, Access.ORGANIZATION_READ);
-            UUID only = permissions.contains(Access.WORKSPACE_READ) ? null : context.userId();
+            access.require(permissions, Permissions.ORGANIZATION_READ);
+            UUID only = permissions.contains(Permissions.WORKSPACE_READ) ? null : context.userId();
             return new Page<>(store.workspaces(tenantId, organizationId, only, size, (long) page * size), page, size,
                     store.workspaceCount(tenantId, organizationId, only));
         });
@@ -109,7 +110,7 @@ class Organizations {
     Unit workspace(Jwt token, UUID tenantId, UUID id) {
         return access.read(token, tenantId, context -> {
             Unit workspace = access.workspace(tenantId, id);
-            access.require(access.onWorkspace(context, workspace), Access.WORKSPACE_READ);
+            access.require(access.onWorkspace(context, workspace), Permissions.WORKSPACE_READ);
             return workspace;
         });
     }
@@ -119,7 +120,7 @@ class Organizations {
         return access.read(token, tenantId, context -> {
             Unit workspace = access.workspace(tenantId, id);
             var permissions = access.insideWorkspace(context, workspace);
-            access.require(permissions, Access.WORKSPACE_READ);
+            access.require(permissions, Permissions.WORKSPACE_READ);
             return new WorkspaceContext(id, workspace.organizationId(), context.userId(), permissions);
         });
     }
@@ -128,7 +129,7 @@ class Organizations {
         return access.change(token, tenantId,
                 context -> access.require(
                         access.onOrganization(context, access.organization(tenantId, organizationId)),
-                        Access.WORKSPACE_MANAGE),
+                        Permissions.WORKSPACE_MANAGE),
                 context -> {
                     UUID id = UUID.randomUUID();
                     var earlier = idempotency.claim(context.userId(), key,
@@ -146,7 +147,7 @@ class Organizations {
     Unit renameWorkspace(Jwt token, UUID tenantId, UUID id, String name) {
         return access.change(token, tenantId,
                 context -> access.require(access.onWorkspace(context, access.workspace(tenantId, id)),
-                        Access.WORKSPACE_MANAGE),
+                        Permissions.WORKSPACE_MANAGE),
                 context -> {
                     Unit workspace = access.workspace(tenantId, id);
                     requireActive(workspace);
@@ -160,7 +161,7 @@ class Organizations {
     Unit moveWorkspace(Jwt token, UUID tenantId, UUID id, Status next) {
         return access.change(token, tenantId,
                 context -> access.require(access.aboveWorkspace(context, access.workspace(tenantId, id)),
-                        Access.WORKSPACE_MANAGE),
+                        Permissions.WORKSPACE_MANAGE),
                 context -> {
                     Unit workspace = access.workspace(tenantId, id);
                     if (next != Status.ARCHIVED

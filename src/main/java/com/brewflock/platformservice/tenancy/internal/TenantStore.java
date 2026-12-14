@@ -13,7 +13,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -132,11 +131,6 @@ class TenantStore {
                         + "WHERE tenant_id = :tenant AND id = :id")
                 .param("tenant", tenantId).param("id", id).param("role", role.code())
                 .param("status", status.name()).param("actor", actor.toString()).update();
-    }
-
-    Set<String> permissions(MemberRole role) {
-        return Set.copyOf(jdbc.sql("SELECT permission_code FROM platform.role_permission WHERE role_code = :role")
-                .param("role", role.code()).query(String.class).list());
     }
 
     /** Requires app.user_id and no tenant: see the member_read and own_memberships policies. */
