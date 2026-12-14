@@ -20,18 +20,18 @@ Most examples online are Boot 3. Before copying one:
 
 | Layer | Does | Does not |
 |---|---|---|
-| Controller | Bind and validate input, call one service method, map exceptions to `ErrorResponse` | Touch a repository, open a transaction, contain a rule |
+| Controller | Bind and validate input, call one service method, map exceptions to a response | Touch a repository, open a transaction, contain a rule |
 | Service | Own the transaction and the rule | Know about HTTP types |
-| Repository | One query per method, tenant filter in every query | Contain decisions |
-| Entity | Guard its own state changes (`ChatConversation.assignTo`) | Call a repository or service |
+| Repository | One query per method, tenant filter on tenant-owned tables | Contain decisions |
+| Entity | Guard its own state changes | Call a repository or service |
 
 ## Transactions
 
 - `@Transactional` on the service method, `readOnly = true` for reads.
-- The first statement of every transactional service method is `tenantSession.apply(tenantId)`. Without it row-level security returns no rows and rejects inserts.
-- `AgentAssignmentService.tryAssign` is deliberately not `@Transactional` and returns `false` instead of throwing: it runs inside the caller's transaction, and a bulk run can try the next agent without its transaction being marked rollback-only. Do not add `@Transactional` or `REQUIRES_NEW` to it; a second connection has no `app.tenant_id` and waits on the rows the caller locked.
+- A transaction that touches a tenant-owned table first sets `app.tenant_id` (skill `mapping-entities-to-platform-db`). Without it row-level security returns no rows and rejects inserts.
 - A `@Transactional` method called from another method of the same bean gets no transaction of its own (the call bypasses the proxy). Put the annotation on the method that other beans call.
 - Never catch an exception inside a transaction and carry on unless the code that threw is known not to have marked it rollback-only.
+- `REQUIRES_NEW` takes a second connection: it has no `app.tenant_id` and can wait on rows the caller locked.
 - Keep transactions short: no HTTP call, no sleep, no user-sized loop inside one. The `platform_app` role cancels a statement after 60 s and a lock wait after 10 s.
 - Concurrency is solved in SQL: a conditional `UPDATE` that returns the row count, `PESSIMISTIC_WRITE`, `SKIP LOCKED`, a unique index. Not with `synchronized`, not with in-memory state. Several instances run.
 
@@ -44,8 +44,8 @@ Most examples online are Boot 3. Before copying one:
 
 ## Errors
 
-- Throw `ResourceNotFoundException` (404) or `AllocationException` (400) from the service. Handlers live in `AllocationController`; data-access races are already mapped to 409.
-- Never return an exception message that came from the database or a stack trace. `ErrorResponse` carries one sentence written for the caller.
+- Services throw domain exceptions; the web layer maps them to status codes.
+- Never return an exception message that came from the database or a stack trace. An error body carries one sentence written for the caller.
 
 ## Events
 
@@ -59,7 +59,7 @@ Schema, mapping and query rules are in skill `mapping-entities-to-platform-db`. 
 
 | Symptom | Cause |
 |---|---|
-| Query returns nothing, data exists | `tenantSession.apply` missing, or the call runs outside a transaction |
+| Query returns nothing, data exists | `app.tenant_id` not set, or the call runs outside a transaction |
 | Change to an entity is not saved | A `@Modifying` query with `clearAutomatically` detached it, or the method is not transactional |
 | Works on the JVM, empty JSON or failure in the container | Missing native-image hint |
-| New endpoint returns 401 or a blank page | Path not opened in `SecurityConfig`, or the strict CSP of the API chain applies |
+| New endpoint returns 401, 403 or a blank page | Path not opened in `SecurityConfig`, missing CSRF token, or the strict CSP of the API chain applies |

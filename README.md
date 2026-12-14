@@ -2,7 +2,7 @@
 
 > **Writes need a CSRF token.** Any `GET` sets the `XSRF-TOKEN` cookie; send its value in the `X-XSRF-TOKEN` header (with the cookie) on every POST, PUT, PATCH and DELETE, otherwise the answer is 403.
 
-Core API of the support platform: assigns conversations to agents per inbox. Spring Boot 4.1, Java 25, PostgreSQL, optional GraalVM native image.
+Core API of the multi-tenant support platform. Spring Boot 4.1, Java 25, PostgreSQL, optional GraalVM native image.
 
 The service owns no infrastructure. The database (schema from `DB/platform-db`), the gateway and everything else run from `INFRA/platform-infra`.
 
@@ -11,7 +11,7 @@ The service owns no infrastructure. The database (schema from `DB/platform-db`),
 Prerequisites: JDK 25, Maven, Docker.
 
 ```powershell
-# 1. Database, gateway, messaging and realtime (once per boot)
+# 1. Database, gateway and shared services (once per boot)
 cd E:\AGENTICAI-SUPPORT-PLATFORM\INFRA\platform-infra
 docker compose up -d
 
@@ -59,13 +59,13 @@ The `local` profile reads these from `.env` in the working directory. No other p
 
 ```powershell
 mvn test                                   # unit tests
-mvn test "-Dtest=AllocationServiceTest"    # one class
+mvn test "-Dtest=SecurityConfigTest"       # one class
 mvn clean verify                           # unit + *IT tests (needs Docker and ..\..\DB\platform-db)
 ```
 
 To call the API by hand, open the `BRUNO` folder as a collection in [Bruno](https://www.usebruno.com) and pick the `Local Gateway` or `Local Direct` environment.
 
-Coverage and SonarQube, k6 load tests and Microcks contract tests are described in `CLAUDE.md`.
+Coverage, SonarQube and Microcks are described in `CLAUDE.md`.
 
 ## Native image
 
@@ -79,4 +79,4 @@ The native binary takes the same environment variables; it does not read `.env`.
 
 ## Known state
 
-The allocation API runs against the `platform.chat_*` tables. Every call needs the header `X-Tenant-Key` (for example `default-org`). The local database has tenants but no chat rows, so the endpoints answer with empty lists until platform-db provides demo data; the k6 and Microcks runs need that data. Queues, the outbox and token-based authentication are not built yet.
+A skeleton: security, OpenAPI, telemetry and health. There are no REST endpoints yet. Identity (Keycloak JWTs, `GET /api/v1/me`) is next.

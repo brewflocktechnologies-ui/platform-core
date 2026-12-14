@@ -19,16 +19,10 @@ services:
     environment:
       PORT: "8080"
       # Inside Docker the database is reached by its container name, not localhost.
-      DB_URL: "jdbc:postgresql://platform-db-local:5432/${DB_NAME:-mydb}?ApplicationName=platform-core-service&socketTimeout=90&reWriteBatchedInserts=true"
+      DB_URL: "jdbc:postgresql://platform-db-local:5432/${DB_NAME:-platform}?ApplicationName=platform-core-service&socketTimeout=90&reWriteBatchedInserts=true"
       DB_USER: ${DB_USER:?Set DB_USER in .env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-      # Chat: NATS and Centrifugo from the gateway stack, on the shared network
-      NATS_URL: nats://platform-nats:4222
-      CENTRIFUGO_API_URL: http://platform-centrifugo:8000
-      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:-}
-      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET:-}
-      CHAT_LOCAL_IDENTITIES: ${CHAT_LOCAL_IDENTITIES:-false}
       # Telemetry: JSON to stdout; metrics port open inside Docker only; traces to Alloy. The image always
       # has the exporter: TRACING_SAMPLE_RATE=0 stops sending (a caller's own sampled traces excepted).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs

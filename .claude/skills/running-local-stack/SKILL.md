@@ -9,7 +9,7 @@ One local stack for the whole platform, then the service. A repository never sta
 
 | # | What | Folder | Start | Ready when |
 |---|---|---|---|---|
-| 1 | Postgres 18 (`platform-db-local`, db `mydb`, migrations and roles), Traefik, NATS, Centrifugo | `E:\AGENTICAI-SUPPORT-PLATFORM\INFRA\platform-infra` | `docker compose up -d` | `docker compose ps` shows healthy |
+| 1 | Postgres 18 (`platform-db-local`, db `platform`, migrations and roles), Traefik and the shared services | `E:\AGENTICAI-SUPPORT-PLATFORM\INFRA\platform-infra` | `docker compose up -d` | `docker compose ps` shows healthy |
 | 2 | platform-core | this repo | see below | `curl.exe http://api.platform.localhost/actuator/health/readiness` is 200 |
 
 SonarQube and Microcks are in the same file: `docker compose --profile tools up -d`.
@@ -44,8 +44,8 @@ docker logs platform-core-service --tail 50                       # container mo
 | `network platform-local declared as external, but could not be found` | Stack not started | Start it first |
 | `network platform-db_platform-db-net ... could not be found` | Stack not started | Start it first |
 | `password authentication failed` or `role "platform_app" does not exist` | Database role missing or `.env` password out of date | See "Database role" below |
-| `permission denied for table ...` after a new migration | Local migrations run as `postgres`, so default grants for `platform_app` do not apply | Run `docker compose up -d` in the stack folder again (below) |
-| `/allocation/*` returns 500 `relation "platform.agents" does not exist` | Known: entities are not yet mapped to the `platform.chat_*` tables | See skill `mapping-entities-to-platform-db` |
+| `network platform-observability ... could not be found` (container mode) | Stack started without its observability file | See `docs/observability` in the stack folder |
+| `permission denied for table ...` | Grants are per table in platform-db's migrations; local migrations or roles not applied, or the grant does not exist | Run `docker compose up -d` in the stack folder again; a missing grant is a change in platform-db |
 | A tool cannot resolve `api.platform.localhost` | Not every resolver maps `*.localhost` | Call `http://127.0.0.1` with header `Host: api.platform.localhost` |
 
 ## Database role

@@ -1,7 +1,7 @@
 docs {
   # platform-core local API
 
-  Requests for the allocation and chat APIs of `platform-core-service`, for local use only.
+  Requests for `platform-core-service`, for local use only.
 
   ## Before you start
 
@@ -10,37 +10,4 @@ docs {
   3. Pick an environment (top right):
      - **Local Gateway**: `http://api.platform.localhost`, through Traefik. Returns 503 for up to 10 seconds after the app starts, until the gateway's health check passes.
      - **Local Direct**: `http://localhost:8081`, straight to the process (`PORT` in `.env`).
-
-  ## Variables
-
-  | Variable | Meaning |
-  |---|---|
-  | `tenantKey` | Sent as `X-Tenant-Key` on every request in the Allocation and Chat folders |
-  | `inboxId`, `agentId`, `conversationId` | Ids used by the requests |
-  | `unknownId` | A uuid that matches nothing, for the 404 cases |
-
-  The defaults are the ids used in the OpenAPI examples. The local database has tenants but no inbox, agent or conversation rows yet, so with the defaults the read requests return empty lists and `Assign`, `Unassign` and `Update agent status` return 404. Put real ids into the environment once data exists.
-
-  ## Folders
-
-  - **Allocation**: the six endpoints, in a sensible order to run.
-  - **Chat**: one conversation from first message to resolved. Sets `chatConversationId` and `visitorToken` itself.
-  - **Tenant errors**: the 400 and 403 cases for the tenant header.
-  - **Health and docs**: health probes, info and the OpenAPI spec.
-
-  Requests that have a fixed outcome carry assertions, so "Run collection" doubles as a smoke test. `Assign`, `Unassign` and `Update agent status` have none: their result depends on the data.
-}
-
-script:pre-request {
-  // Every write needs the CSRF token: the XSRF-TOKEN cookie, repeated in a header
-  if (req.getMethod() !== 'GET') {
-    const jar = bru.cookies.jar();
-    const url = bru.interpolate('{{baseUrl}}/actuator/info');
-    let cookie = await jar.getCookie(url, 'XSRF-TOKEN');
-    if (!cookie) {
-      await bru.sendRequest({ url, method: 'GET' });
-      cookie = await jar.getCookie(url, 'XSRF-TOKEN');
-    }
-    if (cookie) req.setHeader('X-XSRF-TOKEN', cookie.value);
-  }
 }
