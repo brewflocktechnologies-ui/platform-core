@@ -26,7 +26,7 @@ class AllowHeaderFilterTest {
 
     private MockHttpServletResponse run(String method, FilterChain chain) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        filter.doFilter(new MockHttpServletRequest(method, "/allocation/queue"), response, chain);
+        filter.doFilter(new MockHttpServletRequest(method, "/api/v1/me"), response, chain);
         return response;
     }
 
@@ -62,7 +62,7 @@ class AllowHeaderFilterTest {
     void aNullAllowValueIsPassedThrough() throws Exception {
         HttpServletResponse response = mock(HttpServletResponse.class);
 
-        filter.doFilter(new MockHttpServletRequest("OPTIONS", "/allocation/queue"), response,
+        filter.doFilter(new MockHttpServletRequest("OPTIONS", "/api/v1/me"), response,
                 settingHeader(ALLOW, null));
 
         verify(response).setHeader(ALLOW, null);

@@ -10,7 +10,7 @@ Review the change, not the repo. Get it with `git status --short` and `git diff 
 | # | Factor | In this repo, a violation looks like |
 |---|---|---|
 | 1 | One codebase | Environment-specific branches or copies; another service's files (gateway, database DDL) added here |
-| 2 | API first | Endpoint without OpenAPI annotations and examples; `openapi.json` not refreshed |
+| 2 | API first | Endpoint without OpenAPI annotations and examples |
 | 3 | Dependencies | Version not pinned; tool assumed on the machine; unused dependency added |
 | 4 | Design, build, release, run | Config baked into the image; Dockerfile reads `.env`; building differently per environment |
 | 5 | Configuration and credentials | In `application*.properties` or Java: any literal host, URL, password or token, or a default for a credential (`${DB_PASSWORD:postgres}`). Must be `${ENV_VAR}`; secrets have **no** default. A real secret anywhere, including compose, docs and `.env.example`. A new variable missing from `.env.example`. A property key defined twice |
@@ -35,11 +35,8 @@ These are local-development wiring, deliberately literal:
 
 ## Known gaps (do not report as new; do not make worse)
 
-- **15:** `/allocation/**` is `permitAll`, and the tenant comes from the unauthenticated `X-Tenant-Key` header. Safe only behind a trusted gateway.
-- **9:** the context test uses H2; only `AllocationIT` runs on Postgres.
-- **14:** only `health` and `info`; no metrics or tracing export.
-- **6:** logs are plain text, not structured JSON.
-- **3:** `sonarqube:community` and `microcks-uber:latest` are unpinned tool images; `pom.xml` carries unused Kotlin, Lombok and Testcontainers entries.
+- **9:** the context test uses H2, not Postgres.
+- **3:** `sonarqube:community` and `microcks-uber:latest` are unpinned tool images.
 - `app.docs.enabled` is resolved at build time in the native image.
 
 ## Output

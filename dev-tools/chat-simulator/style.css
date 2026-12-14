@@ -1,8 +1,0 @@
-body { font: 15px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 1rem auto; padding: 0 1rem; }
-label { display: block; margin: .4rem 0; }
-input:not([type=checkbox]) { display: block; width: 100%; box-sizing: border-box; padding: .3rem; }
-button { margin: .2rem .3rem .2rem 0; padding: .3rem .8rem; }
-#error { color: #b00020; }
-#messages { max-height: 20rem; overflow-y: auto; border: 1px solid #ccc; padding: .5rem 1.5rem; }
-li.agent { color: #0b4f9c; }
-li.internal { background: #fff4c2; }

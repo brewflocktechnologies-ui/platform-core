@@ -98,13 +98,13 @@ class SecurityConfigTest {
 
     // No path and no header exempts a write from the token
     @ParameterizedTest
-    @CsvSource({"/allocation/ping", "/chat/ping", "/open/ping", "/bootui/ping"})
+    @CsvSource({"/open/ping", "/bootui/ping"})
     void aWriteWithoutACsrfTokenIsRefused(String path) throws Exception {
-        assertThat(call(post(path).header("X-Tenant-Key", "default-org")).getStatus()).isEqualTo(403);
+        assertThat(call(post(path)).getStatus()).isEqualTo(403);
     }
 
     @ParameterizedTest
-    @CsvSource({"/allocation/ping", "/chat/ping", "/bootui/ping"})
+    @CsvSource({"/actuator/info", "/bootui/ping"})
     void aWriteWithAMatchingCsrfTokenIsAccepted(String path) throws Exception {
         var request = post(path).cookie(new Cookie("XSRF-TOKEN", "token")).header("X-XSRF-TOKEN", "token");
 
@@ -113,15 +113,15 @@ class SecurityConfigTest {
 
     @Test
     void aWriteWithADifferentTokenInTheHeaderIsRefused() throws Exception {
-        var request = post("/allocation/ping").cookie(new Cookie("XSRF-TOKEN", "token"))
+        var request = post("/actuator/info").cookie(new Cookie("XSRF-TOKEN", "token"))
                 .header("X-XSRF-TOKEN", "guess");
 
         assertThat(call(request).getStatus()).isEqualTo(403);
     }
 
-    // Clients and the Swagger and simulator pages get their token from any read
+    // Clients and the Swagger page get their token from any read
     @ParameterizedTest
-    @CsvSource({"/actuator/health", "/simulator/page"})
+    @CsvSource({"/actuator/health", "/actuator/info"})
     void aReadHandsOutTheCsrfCookie(String path) throws Exception {
         assertThat(call(get(path)).getCookie("XSRF-TOKEN")).isNotNull();
     }
@@ -138,15 +138,6 @@ class SecurityConfigTest {
         assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("cross-origin");
         assertThat(response.getHeader("Cross-Origin-Embedder-Policy")).isEqualTo("require-corp");
         assertThat(response.getHeader("Content-Security-Policy")).contains("default-src 'none'");
-    }
-
-    @Test
-    void simulatorPagesMayRunOnlyTheirOwnScripts() throws Exception {
-        MockHttpServletResponse response = call(get("/simulator/page"));
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getHeader("Content-Security-Policy"))
-                .contains("default-src 'self'").doesNotContain("unsafe-inline");
     }
 
     @Test
@@ -169,12 +160,12 @@ class SecurityConfigTest {
     @RestController
     static class ProbeController {
 
-        @GetMapping({HEALTH_PATH, "/actuator/metrics", "/actuator/prometheus", "/simulator/page"})
+        @GetMapping({HEALTH_PATH, "/actuator/info", "/actuator/metrics", "/actuator/prometheus"})
         String read() {
             return OK;
         }
 
-        @PostMapping({"/allocation/ping", "/chat/ping", "/open/ping", "/bootui/ping"})
+        @PostMapping({"/open/ping", "/actuator/info", "/bootui/ping"})
         String write() {
             return OK;
         }

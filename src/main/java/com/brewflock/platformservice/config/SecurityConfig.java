@@ -75,27 +75,9 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /**
-     * Local browser simulators. Served only when app.chat.simulator-dir is set; without it the path
-     * answers 404. Scripts and WebSocket connections are limited to this origin.
-     */
-    @Bean
-    @Order(3)
-    public SecurityFilterChain simulatorSecurityChain(HttpSecurity http) {
-        http
-                .securityMatcher("/simulator/**")
-                // Loading a page hands the browser the token its API calls need
-                .csrf(csrf -> csrf.spa())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                .headers(headers -> applyCommonHeaders(headers,
-                        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"));
-        return http.build();
-    }
-
     /** Everything else: the REST API and the actuator. */
     @Bean
-    @Order(4)
+    @Order(3)
     public SecurityFilterChain apiSecurityChain(HttpSecurity http,
                                                 @Value("${app.metrics.port:0}") int metricsPort) {
         http
@@ -113,10 +95,6 @@ public class SecurityConfig {
                                 && "/actuator/prometheus".equals(request.getRequestURI())).permitAll()
                         // Every other actuator endpoint requires authentication
                         .requestMatchers("/actuator/**").authenticated()
-                        // Allow all allocation APIs
-                        .requestMatchers("/allocation/**").permitAll()
-                        // Chat: visitors are anonymous by nature, agent calls are refused unless local identities are on
-                        .requestMatchers("/chat/**").permitAll()
                         // Nothing else is served. A new path must be opened here on purpose
                         .anyRequest().denyAll())
                 .headers(headers -> {
