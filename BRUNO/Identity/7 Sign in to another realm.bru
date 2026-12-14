@@ -1,0 +1,26 @@
+meta {
+  name: 7 Sign in to another realm
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{masterTokenUrl}}
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: admin-cli
+  username: admin
+  password: {{process.env.KEYCLOAK_ADMIN_PASSWORD}}
+}
+
+script:post-response {
+  bru.setVar("otherRealmToken", res.body.access_token);
+}
+
+assert {
+  res.status: eq 200
+}

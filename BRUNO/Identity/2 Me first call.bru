@@ -23,3 +23,10 @@ assert {
   res.body.userId: isDefined
   res.body.status: eq ACTIVE
 }
+
+tests {
+  test("only the platform identity is returned, as JSON", function () {
+    expect(res.getHeader("content-type")).to.contain("application/json");
+    expect(Object.keys(res.body).sort()).to.eql(["displayName", "email", "status", "userId"]);
+  });
+}

@@ -1,0 +1,30 @@
+meta {
+  name: 1 Sign in
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{tokenUrl}}
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: platform-core
+  client_secret: {{process.env.PLATFORM_CORE_CLIENT_SECRET}}
+  username: dev@example.test
+  password: {{process.env.KEYCLOAK_TEST_USER_PASSWORD}}
+  scope: openid
+}
+
+script:post-response {
+  // In memory only: tokens are never written into the collection
+  bru.setVar("accessToken", res.body.access_token);
+  bru.setVar("idToken", res.body.id_token);
+}
+
+assert {
+  res.status: eq 200
+}

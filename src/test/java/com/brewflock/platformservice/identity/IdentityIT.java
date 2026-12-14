@@ -9,6 +9,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -27,6 +28,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -138,8 +140,21 @@ class IdentityIT {
         assertRefused(token(subject, claims -> claims.claim("typ", "ID")));
         // Signed by someone else under the trusted key id
         assertRefused(sign(key("test-key"), base(subject).build()));
+        // Not valid yet
+        assertRefused(token(subject, claims -> claims.notBeforeTime(Date.from(Instant.now().plusSeconds(3600)))));
+        // Unsigned, with everything else right
+        assertRefused(new PlainJWT(base(subject).build()).serialize());
 
         assertThat(identities(subject)).isZero();
+    }
+
+    @Test
+    void anotherAuthenticationSchemeIsNotAToken() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/me"))
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("admin:it-admin-password".getBytes()))
+                .build();
+
+        assertThat(http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
     }
 
     @Test

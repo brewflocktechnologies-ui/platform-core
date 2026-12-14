@@ -1,0 +1,28 @@
+meta {
+  name: 11 Expired token (401)
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{process.env.EXPIRED_ACCESS_TOKEN}}
+}
+
+assert {
+  res.status: eq 401
+  res.body.error: eq A valid access token is required
+  res.headers["www-authenticate"]: startsWith Bearer
+}
+
+tests {
+  test("the token has expired", function () {
+    const claims = JSON.parse(Buffer.from((String(bru.getProcessEnv("EXPIRED_ACCESS_TOKEN")).split(".")[1] || "e30").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
+    expect(claims.exp * 1000 < Date.now() - 60000).to.equal(true);
+  });
+}
