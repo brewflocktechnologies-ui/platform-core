@@ -1,0 +1,23 @@
+meta {
+  name: 25 A1 is closed at once (403)
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/context
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

@@ -1,0 +1,23 @@
+meta {
+  name: 41 Archiving is final (409)
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/{{org}}/activate
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 409
+}

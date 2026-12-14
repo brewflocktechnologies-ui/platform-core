@@ -1,0 +1,28 @@
+meta {
+  name: 17 And an ordinary member again
+  type: http
+  seq: 17
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/organizations/{{org}}/memberships/{{orgMembership}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.role: eq MEMBER
+}

@@ -1,0 +1,24 @@
+meta {
+  name: 35 Suspend workspace A1
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/suspend
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq SUSPENDED
+}

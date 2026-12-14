@@ -174,13 +174,13 @@ class TenantStore {
     }
 
     /** Audit entry and outbox event of one change, in its transaction. Ids and role names only. */
-    void record(UUID tenantId, UUID actor, String action, String resourceType, UUID resourceId, MemberRole role) {
+    void record(UUID tenantId, UUID actor, String action, String resourceType, UUID resourceId, String role) {
         jdbc.sql("INSERT INTO platform.tenant_audit_event "
                         + "(tenant_id, actor_user_id, action, resource_type, resource_id, details, created_by) "
                         + "VALUES (:tenant, :actor, :action, :type, :resource, "
                         + "jsonb_strip_nulls(jsonb_build_object('role', CAST(:role AS text))), :by)")
                 .param("tenant", tenantId).param("actor", actor).param("action", action).param("type", resourceType)
-                .param("resource", resourceId).param("role", role == null ? null : role.name())
+                .param("resource", resourceId).param("role", role)
                 .param("by", actor.toString()).update();
         jdbc.sql("INSERT INTO platform.tenant_outbox (tenant_id, event_type, aggregate_id, payload, created_by) "
                         + "VALUES (:tenant, :action, :resource, "

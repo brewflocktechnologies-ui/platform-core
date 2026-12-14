@@ -2,11 +2,13 @@ package com.brewflock.platformservice.tenancy.internal;
 
 import com.brewflock.platformservice.tenancy.TenantAccess;
 import com.brewflock.platformservice.tenancy.TenantContext;
+import com.brewflock.platformservice.tenancy.TenantMembershipRevoked;
 import com.brewflock.platformservice.tenancy.internal.domain.MemberRole;
 import com.brewflock.platformservice.tenancy.internal.domain.Membership;
 import com.brewflock.platformservice.tenancy.internal.domain.MembershipStatus;
 import com.brewflock.platformservice.tenancy.internal.domain.Tenant;
-import com.brewflock.platformservice.tenancy.internal.domain.TenancyException;
+import com.brewflock.platformservice.problem.DomainException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
@@ -27,8 +29,10 @@ public class TenantMembers {
     private final TenantAccess access;
     private final TenantStore store;
     private final TenancyTelemetry telemetry;
+    private final ApplicationEventPublisher events;
 
-    TenantMembers(TenantAccess access, TenantStore store, TenancyTelemetry telemetry) {
+    TenantMembers(TenantAccess access, TenantStore store, TenancyTelemetry telemetry, ApplicationEventPublisher events) {
+        this.events = events;
         this.access = access;
         this.store = store;
         this.telemetry = telemetry;
@@ -58,12 +62,12 @@ public class TenantMembers {
             var existing = store.membershipOf(tenantId, userId);
             if (existing.filter(Membership::active).isPresent()) {
                 if (existing.get().role() != role) {
-                    throw new TenancyException(TenancyException.Kind.CONFLICT, "This user is already a member");
+                    throw new DomainException(DomainException.Kind.CONFLICT, "This user is already a member");
                 }
                 return existing.get();
             }
             if (!store.activeUser(userId)) {
-                throw new TenancyException(TenancyException.Kind.UNPROCESSABLE, "A member must be an active platform user");
+                throw new DomainException(DomainException.Kind.UNPROCESSABLE, "A member must be an active platform user");
             }
             UUID id;
             if (existing.isPresent()) {
@@ -82,7 +86,7 @@ public class TenantMembers {
             Membership member = require(tenantId, membershipId);
             requireOwnerRight(context, member.owner() || role == MemberRole.OWNER);
             if (!member.active()) {
-                throw new TenancyException(TenancyException.Kind.CONFLICT, "The membership is not active");
+                throw new DomainException(DomainException.Kind.CONFLICT, "The membership is not active");
             }
             if (member.role() == role) {
                 return member;
@@ -102,25 +106,27 @@ public class TenantMembers {
             }
             member.requireAnotherOwner(store.otherActiveOwners(tenantId, membershipId));
             store.updateMembership(tenantId, membershipId, member.role(), MembershipStatus.REVOKED, context.userId());
+            // Other modules remove what hangs below this membership, in this transaction
+            events.publishEvent(new TenantMembershipRevoked(tenantId, member.userId(), context.userId()));
             return changed(context, membershipId, "revoked", member.role());
         });
     }
 
     private Membership require(UUID tenantId, UUID membershipId) {
         return store.membership(tenantId, membershipId).orElseThrow(
-                () -> new TenancyException(TenancyException.Kind.NOT_FOUND, "No such membership"));
+                () -> new DomainException(DomainException.Kind.NOT_FOUND, "No such membership"));
     }
 
     // Only someone who may manage the tenant (an owner) makes, changes or removes owners
     private static void requireOwnerRight(TenantContext context, boolean concernsOwner) {
         if (concernsOwner && !context.may(MANAGE_TENANT)) {
-            throw new TenancyException(TenancyException.Kind.DENIED, "Only an owner manages owners");
+            throw new DomainException(DomainException.Kind.DENIED, "Only an owner manages owners");
         }
     }
 
     private Membership changed(TenantContext context, UUID id, String action, MemberRole role) {
         store.bumpSecurityVersion(context.tenantId());
-        store.record(context.tenantId(), context.userId(), "membership." + action, "membership", id, role);
+        store.record(context.tenantId(), context.userId(), "membership." + action, "membership", id, role.name());
         telemetry.membership(action);
         return require(context.tenantId(), id);
     }

@@ -1,0 +1,28 @@
+meta {
+  name: 23 User B may not create an organization (403)
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{keyOrg}}
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+body:json {
+  {"name": "No"}
+}
+
+assert {
+  res.status: eq 403
+}

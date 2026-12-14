@@ -1,0 +1,32 @@
+meta {
+  name: 08 Create organization A
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{keyOrg}}
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Org A"}
+}
+
+script:post-response {
+  bru.setVar("org", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

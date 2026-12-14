@@ -1,0 +1,31 @@
+meta {
+  name: 13 Add user B to organization A
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/{{org}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{userUserId}}", "role": "MEMBER"}
+}
+
+script:post-response {
+  bru.setVar("orgMembership", res.body.id);
+}
+
+assert {
+  res.status: eq 200
+}

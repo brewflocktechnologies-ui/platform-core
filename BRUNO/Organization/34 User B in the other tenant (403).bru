@@ -1,0 +1,23 @@
+meta {
+  name: 34 User B in the other tenant (403)
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{otherTenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

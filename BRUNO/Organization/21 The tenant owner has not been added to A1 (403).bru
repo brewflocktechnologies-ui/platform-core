@@ -1,0 +1,23 @@
+meta {
+  name: 21 The tenant owner has not been added to A1 (403)
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/context
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 403
+}

@@ -1,5 +1,7 @@
 package com.brewflock.platformservice.tenancy.internal.domain;
 
+import com.brewflock.platformservice.problem.DomainException;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -26,7 +28,7 @@ class TenancyRulesTest {
         var member = new Membership(UUID.randomUUID(), UUID.randomUUID(), role, status, Instant.now(), null);
 
         if (refused) {
-            assertThatThrownBy(() -> member.requireAnotherOwner(owners)).isInstanceOf(TenancyException.class);
+            assertThatThrownBy(() -> member.requireAnotherOwner(owners)).isInstanceOf(DomainException.class);
         } else {
             assertThatCode(() -> member.requireAnotherOwner(owners)).doesNotThrowAnyException();
         }

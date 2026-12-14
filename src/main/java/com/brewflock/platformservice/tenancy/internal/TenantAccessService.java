@@ -5,7 +5,7 @@ import com.brewflock.platformservice.tenancy.TenantAccess;
 import com.brewflock.platformservice.tenancy.TenantContext;
 import com.brewflock.platformservice.tenancy.internal.domain.Membership;
 import com.brewflock.platformservice.tenancy.internal.domain.Tenant;
-import com.brewflock.platformservice.tenancy.internal.domain.TenancyException;
+import com.brewflock.platformservice.problem.DomainException;
 import com.brewflock.platformservice.tenancy.internal.domain.TenantStatus;
 import org.slf4j.MDC;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -72,8 +72,8 @@ class TenantAccessService implements TenantAccess {
     }
 
     // The same answer for every reason: a caller learns nothing about a tenant they are not part of
-    private TenancyException denied(String reason) {
+    private DomainException denied(String reason) {
         telemetry.denied(reason);
-        return new TenancyException(TenancyException.Kind.DENIED, "Access denied");
+        return new DomainException(DomainException.Kind.DENIED, "Access denied");
     }
 }

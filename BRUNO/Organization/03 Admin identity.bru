@@ -1,0 +1,26 @@
+meta {
+  name: 03 Admin identity
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:post-response {
+  bru.setVar("adminUserId", res.body.userId);
+  const run = Date.now().toString(36);
+  bru.setVar("run", run);
+  for (const n of ["Tenant", "Other", "Org", "A1", "A2"]) bru.setVar("key" + n, "bruno5-" + n + "-" + run);
+}
+
+assert {
+  res.status: eq 200
+}

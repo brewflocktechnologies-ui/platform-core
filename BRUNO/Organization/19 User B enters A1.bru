@@ -1,0 +1,23 @@
+meta {
+  name: 19 User B enters A1
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/context
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 200
+}

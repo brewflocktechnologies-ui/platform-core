@@ -26,3 +26,10 @@ Run outside `TenantAccess`, or in a transaction without the setting. An insert r
 ## Before done
 
 `mvn clean verify` (`TenancyIT` and `PoolIsolationIT` must run, not skip), `rls.sql`, Bruno folder `Tenancy`.
+
+## Below the tenant: organizations and workspaces
+
+- Every check goes through `organization.internal.Access`. Tenant roles apply everywhere in the tenant, an organization admin's role also in its workspaces.
+- Using a workspace is `insideWorkspace`: explicit, active membership of the workspace and its organization. Administration never implies it.
+- Revoking a membership revokes those below it in the same transaction. Removing access is allowed whatever the state of the place; granting it is not.
+- Look every resource up by tenant and its parent, never by id alone.

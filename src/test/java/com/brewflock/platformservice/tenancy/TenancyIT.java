@@ -283,7 +283,7 @@ class TenancyIT {
 
     @Test
     void theApiMatchesItsContract() throws IOException {
-        Map<String, Object> contract = new Yaml().load(Files.readString(Path.of("docs/phase4/openapi.yaml")));
+        Map<String, Object> contract = new Yaml().load(Files.readString(Path.of("docs/openapi.yaml")));
         String served = http.sendAsync(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs"))
                 .build(), HttpResponse.BodyHandlers.ofString()).join().body();
 
@@ -297,9 +297,26 @@ class TenancyIT {
             if (((Map<?, ?>) operation).get("parameters") instanceof List<?> list) {
                 list.forEach(p -> parameters.add(String.valueOf(((Map<?, ?>) p).get("name"))));
             }
-            operations.add(method.toString().toUpperCase() + " " + path + " " + parameters);
+            operations.add(method.toString().toUpperCase() + " " + path + " " + parameters + " "
+                    + requestFields(spec, (Map<?, ?>) operation));
         }));
         return operations;
+    }
+
+    // The field names of the request body, whether written inline or referenced
+    private static TreeSet<String> requestFields(Map<String, Object> spec, Map<?, ?> operation) {
+        if (!(operation.get("requestBody") instanceof Map<?, ?> body)) {
+            return new TreeSet<>();
+        }
+        Map<?, ?> schema = (Map<?, ?>) ((Map<?, ?>) ((Map<?, ?>) body.get("content")).values().iterator().next())
+                .get("schema");
+        if (schema.get("$ref") instanceof String ref) {
+            schema = (Map<?, ?>) ((Map<?, ?>) ((Map<?, ?>) spec.get("components")).get("schemas"))
+                    .get(ref.substring(ref.lastIndexOf('/') + 1));
+        }
+        var fields = new TreeSet<String>();
+        ((Map<?, ?>) schema.get("properties")).keySet().forEach(k -> fields.add(k.toString()));
+        return fields;
     }
 
     // ---- helpers ----

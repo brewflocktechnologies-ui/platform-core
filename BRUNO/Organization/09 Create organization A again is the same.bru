@@ -1,0 +1,29 @@
+meta {
+  name: 09 Create organization A again is the same
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{keyOrg}}
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Org A"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.id: eq {{org}}
+}

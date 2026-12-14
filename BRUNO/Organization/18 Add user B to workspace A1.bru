@@ -1,0 +1,31 @@
+meta {
+  name: 18 Add user B to workspace A1
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{a1}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{userUserId}}", "role": "MEMBER"}
+}
+
+script:post-response {
+  bru.setVar("a1Membership", res.body.id);
+}
+
+assert {
+  res.status: eq 200
+}

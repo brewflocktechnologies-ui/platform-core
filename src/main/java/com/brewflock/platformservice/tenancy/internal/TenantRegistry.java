@@ -2,7 +2,7 @@ package com.brewflock.platformservice.tenancy.internal;
 
 import com.brewflock.platformservice.tenancy.internal.domain.MemberRole;
 import com.brewflock.platformservice.tenancy.internal.domain.Tenant;
-import com.brewflock.platformservice.tenancy.internal.domain.TenancyException;
+import com.brewflock.platformservice.problem.DomainException;
 import com.brewflock.platformservice.tenancy.internal.domain.TenantStatus;
 import org.springframework.stereotype.Service;
 
@@ -41,20 +41,20 @@ public class TenantRegistry {
             if (!store.claim(actor, idempotencyKey, hash, id)) {
                 TenantStore.Request earlier = store.request(actor, idempotencyKey);
                 if (!earlier.hash().equals(hash)) {
-                    throw new TenancyException(TenancyException.Kind.UNPROCESSABLE,
+                    throw new DomainException(DomainException.Kind.UNPROCESSABLE,
                             "This Idempotency-Key was used for a different request");
                 }
                 transaction.useTenant(earlier.resourceId());
                 return new Provisioned(require(earlier.resourceId()), false);
             }
             if (!store.activeUser(ownerUserId)) {
-                throw new TenancyException(TenancyException.Kind.UNPROCESSABLE,
+                throw new DomainException(DomainException.Kind.UNPROCESSABLE,
                         "The owner must be an active platform user");
             }
             store.insertTenant(id, tenantKey, name, actor);
             UUID membership = store.insertMembership(id, ownerUserId, MemberRole.OWNER, actor);
             store.record(id, actor, "tenant.created", "tenant", id, null);
-            store.record(id, actor, "membership.added", "membership", membership, MemberRole.OWNER);
+            store.record(id, actor, "membership.added", "membership", membership, MemberRole.OWNER.name());
             require(id).requireTransition(TenantStatus.ACTIVE);
             store.status(id, TenantStatus.ACTIVE, actor);
             store.record(id, actor, "tenant.activated", "tenant", id, null);
@@ -111,8 +111,8 @@ public class TenantRegistry {
         return store.lockTenant(id).orElseThrow(TenantRegistry::unknown);
     }
 
-    private static TenancyException unknown() {
-        return new TenancyException(TenancyException.Kind.NOT_FOUND, "No such tenant");
+    private static DomainException unknown() {
+        return new DomainException(DomainException.Kind.NOT_FOUND, "No such tenant");
     }
 
     private static String hash(String value) {
