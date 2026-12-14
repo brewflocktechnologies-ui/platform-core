@@ -29,7 +29,7 @@ Review the change, not the repo. Get it with `git status --short` and `git diff 
 
 These are local-development wiring, deliberately literal:
 
-- `docker-compose.yml`: container names, local host names, `PORT: "8080"`, `${DB_NAME:-mydb}`.
+- `docker-compose.yml`: container names, local host names, `PORT: "8080"`, `${DB_NAME:-platform}`.
 - `.env.example`: non-secret local values (URL, user name, port). Secret values stay empty.
 - Non-secret defaults in `application.properties`: `${PORT:8080}`, `${DB_SCHEMA:platform}`, `${ADMIN_USERNAME:admin}`.
 

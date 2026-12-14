@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The database "platform_e2e" in the platform's one Postgres: dropped and recreated on every call,
-# holds only test rows. It does not touch "mydb". Run from the platform-core root; needs the LOCAL
+# holds only test rows. It does not touch "platform". Run from the platform-core root; needs the LOCAL
 # stack up and platform-db's roles bootstrap done (deploy/ops/bootstrap/roles.sql).
 set -euo pipefail
 container=platform-db-local

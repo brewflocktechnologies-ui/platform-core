@@ -9,7 +9,7 @@ One local stack for the whole platform, then the service. A repository never sta
 
 | # | What | Folder | Start | Ready when |
 |---|---|---|---|---|
-| 1 | Postgres 18 (`platform-db-local`, db `mydb`, migrations and roles), Traefik, NATS, Centrifugo | `E:\AGENTICAI-SUPPORT-PLATFORM\INFRA\platform-infra` | `docker compose up -d` | `docker compose ps` shows healthy |
+| 1 | Postgres 18 (`platform-db-local`, db `platform`, migrations and roles), Traefik, NATS, Centrifugo | `E:\AGENTICAI-SUPPORT-PLATFORM\INFRA\platform-infra` | `docker compose up -d` | `docker compose ps` shows healthy |
 | 2 | platform-core | this repo | see below | `curl.exe http://api.platform.localhost/actuator/health/readiness` is 200 |
 
 SonarQube and Microcks are in the same file: `docker compose --profile tools up -d`.

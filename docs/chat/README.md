@@ -20,7 +20,7 @@ Each browser tab is its own customer or agent. The pages exist only while `CHAT_
 
 ## Demonstration with its own data
 
-This uses the database `platform_e2e` in `platform-db-local`, recreated by the setup script; `mydb` is left untouched. Run from the repository root in Git Bash, with step 2 above done:
+This uses the database `platform_e2e` in `platform-db-local`, recreated by the setup script; `platform` is left untouched. Run from the repository root in Git Bash, with step 2 above done:
 
 ```bash
 bash dev-tools/e2e/setup-db.sh
