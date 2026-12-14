@@ -18,6 +18,10 @@ The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its n
 
 Repo skills in `.claude/skills/` cover the recurring work (`feature-flags-and-entitlements`, `tenant-context-and-rls`, `keycloak-jwt-security`, `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
 
+## Branches and pull requests
+
+Always create the story branch `story/<KEY>` from the latest `origin/dev`, and open its pull request against `dev` (`gh pr create --base dev`; GitHub's default is still `main`). Never branch from or open a pull request against `main`; moving `dev` into `main` is a separate step, done only when asked.
+
 ## Commands
 
 All commands are PowerShell, run from the repo root. Quote `-D` arguments, since PowerShell otherwise splits them at the dot.
