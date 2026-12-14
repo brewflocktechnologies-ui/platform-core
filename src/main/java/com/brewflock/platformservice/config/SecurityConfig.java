@@ -106,7 +106,10 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        // Tenant lifecycle is for platform administrators; members work under /api/v1/tenant
+                        // These name the tenant in the path but are for its members, who are verified per call
+                        .requestMatchers("/api/v1/tenants/*/entitlements", "/api/v1/tenants/*/capabilities/*",
+                                "/api/v1/tenants/*/support-settings").authenticated()
+                        // Tenant lifecycle and plans are for platform administrators
                         .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**").hasRole(PlatformRoles.ADMIN)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server

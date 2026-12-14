@@ -1,0 +1,24 @@
+meta {
+  name: 09 Starter may use human chat
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{starterId}}/capabilities/HUMAN_CHAT
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:pre-request {
+  await bru.sleep(13000);
+}
+
+assert {
+  res.status: eq 200
+  res.body.allowed: eq true
+}

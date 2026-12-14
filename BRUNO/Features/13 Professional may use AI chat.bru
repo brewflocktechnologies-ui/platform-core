@@ -1,0 +1,20 @@
+meta {
+  name: 13 Professional may use AI chat
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/capabilities/AI_CHAT
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.allowed: eq true
+}

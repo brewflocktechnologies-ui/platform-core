@@ -1,0 +1,23 @@
+meta {
+  name: 25 A forged tenant header is refused (403)
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me/capabilities
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{starterId}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

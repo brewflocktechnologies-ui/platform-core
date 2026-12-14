@@ -1,0 +1,26 @@
+meta {
+  name: 12 Rollout does not give Starter AI chat
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{starterId}}/capabilities/AI_CHAT
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:pre-request {
+  await bru.sleep(13000);
+}
+
+assert {
+  res.status: eq 200
+  res.body.allowed: eq false
+  res.body.rolledOut: eq true
+  res.body.entitled: eq false
+}

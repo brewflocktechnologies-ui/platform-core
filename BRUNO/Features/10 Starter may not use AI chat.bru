@@ -1,0 +1,21 @@
+meta {
+  name: 10 Starter may not use AI chat
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{starterId}}/capabilities/AI_CHAT
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.allowed: eq false
+  res.body.entitled: eq false
+}

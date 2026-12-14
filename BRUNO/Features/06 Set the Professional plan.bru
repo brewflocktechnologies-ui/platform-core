@@ -1,0 +1,24 @@
+meta {
+  name: 06 Set the Professional plan
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"plan": "PROFESSIONAL", "status": "ACTIVE"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.plan: eq PROFESSIONAL
+}

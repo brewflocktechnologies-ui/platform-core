@@ -1,0 +1,20 @@
+meta {
+  name: 22 Support settings read back
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/support-settings
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.mode: eq HUMAN_ONLY
+}

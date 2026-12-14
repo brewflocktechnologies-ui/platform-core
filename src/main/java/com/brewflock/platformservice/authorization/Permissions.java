@@ -12,6 +12,8 @@ public final class Permissions {
     public static final String WORKSPACE_MANAGE = "workspace.manage";
     public static final String WORKSPACE_MEMBERS = "workspace.member.manage";
 
+    public static final String SUPPORT_MANAGE = "support.manage";
+
     private Permissions() {
     }
 }

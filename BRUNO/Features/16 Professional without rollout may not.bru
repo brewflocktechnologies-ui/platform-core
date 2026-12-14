@@ -1,0 +1,25 @@
+meta {
+  name: 16 Professional without rollout may not
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/capabilities/AI_CHAT
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:pre-request {
+  await bru.sleep(13000);
+}
+
+assert {
+  res.status: eq 200
+  res.body.allowed: eq false
+  res.body.entitled: eq true
+}
