@@ -1,0 +1,24 @@
+meta {
+  name: 13 Read tenant A
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenant
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.id: eq {{tenantA}}
+}

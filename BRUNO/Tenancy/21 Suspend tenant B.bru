@@ -1,0 +1,20 @@
+meta {
+  name: 21 Suspend tenant B
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants/{{tenantB}}/suspend
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.status: eq SUSPENDED
+}

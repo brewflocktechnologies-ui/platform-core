@@ -81,6 +81,6 @@ The native binary takes the same environment variables; it does not read `.env`.
 
 ## Known state
 
-Identity only: `GET /api/v1/me` with a Keycloak access token returns the platform user, creating it on the first call. No tenants, permissions or chat yet.
+Identity and tenancy: `GET /api/v1/me`, tenant administration under `/api/v1/tenants` (realm role `platform-admin`), and, with `X-Tenant-ID`, `/api/v1/tenant` and `/api/v1/memberships`. The contract is `docs/phase4/openapi.yaml`. No organizations, workspaces or chat yet.
 
 Signing in locally needs `docker compose --profile identity up -d` in `INFRA/platform-infra`; the `BRUNO` folder `Identity` does it end to end.

@@ -123,7 +123,7 @@ class IdentityIT {
         HttpResponse<String> response = me(token);
 
         assertThat(response.statusCode()).isEqualTo(403);
-        assertThat(response.body()).isEqualTo("{\"error\":\"Access denied\"}");
+        assertThat(response.body()).isEqualTo("{\"type\":\"about:blank\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Access denied\"}");
     }
 
     @Test
@@ -171,7 +171,7 @@ class IdentityIT {
         assertThat(response.statusCode()).as(token).isEqualTo(401);
         assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(
                 challenge -> assertThat(challenge).startsWith("Bearer"));
-        assertThat(response.body()).isEqualTo("{\"error\":\"A valid access token is required\"}");
+        assertThat(response.body()).isEqualTo("{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"A valid access token is required\"}");
     }
 
     private HttpRequest request(String token) {

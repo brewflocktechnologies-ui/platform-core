@@ -94,11 +94,11 @@ public class SecurityConfig {
         AuthenticationEntryPoint unauthenticated = (request, response, failure) -> {
             // Sets the status and the WWW-Authenticate header
             bearerChallenge.commence(request, response, failure);
-            writeError(response, "A valid access token is required");
+            writeProblem(response, 401, "Unauthorized", "A valid access token is required");
         };
         AccessDeniedHandler forbidden = (request, response, failure) -> {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            writeError(response, "Access denied");
+            writeProblem(response, 403, "Forbidden", "Access denied");
         };
         http
                 .securityMatcher("/api/**")
@@ -106,9 +106,11 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        // Tenant lifecycle is for platform administrators; members work under /api/v1/tenant
+                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**").hasRole(PlatformRoles.ADMIN)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
-                        .jwt(Customizer.withDefaults())
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(PlatformRoles.converter()))
                         .authenticationEntryPoint(unauthenticated)
                         .accessDeniedHandler(forbidden))
                 .exceptionHandling(errors -> errors
@@ -121,10 +123,12 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // The messages are constants: nothing from the request or the token is echoed
-    private static void writeError(HttpServletResponse response, String message) throws IOException {
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"error\":\"" + message + "\"}");
+    // RFC 9457. Every value is a constant: nothing from the request or the token is echoed
+    private static void writeProblem(HttpServletResponse response, int status, String title, String detail)
+            throws IOException {
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"" + title + "\",\"status\":" + status
+                + ",\"detail\":\"" + detail + "\"}");
     }
 
     /** Everything else: the actuator. */

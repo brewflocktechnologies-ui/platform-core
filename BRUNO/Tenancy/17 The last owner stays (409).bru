@@ -1,0 +1,23 @@
+meta {
+  name: 17 The last owner stays (409)
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/memberships/{{ownerMembership}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 409
+}

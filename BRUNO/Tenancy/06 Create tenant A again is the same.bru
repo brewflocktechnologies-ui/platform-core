@@ -1,0 +1,32 @@
+meta {
+  name: 06 Create tenant A again is the same
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idempotencyA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "{{tenantKeyA}}", "name": "Bruno tenantKeyA", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("tenantAgain", res.body.id);
+}
+
+assert {
+  res.status: eq 200
+  res.body.id: eq {{tenantA}}
+}

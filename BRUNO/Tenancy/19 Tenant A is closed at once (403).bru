@@ -1,0 +1,23 @@
+meta {
+  name: 19 Tenant A is closed at once (403)
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenant
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

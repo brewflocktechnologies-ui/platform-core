@@ -32,14 +32,19 @@ public record PlatformDatabase(PostgreSQLContainer container, JdbcTemplate admin
 
         var postgres = new PostgreSQLContainer("postgres:18-alpine");
         postgres.start();
-        // Only the ddl stream: platform-db versions ddl and dml separately and the numbers overlap.
+        // Two streams with their own history, as platform-db's migrator has: ddl, then the reference data in dml.
         // The non-transactional lock lets a migration use CREATE INDEX CONCURRENTLY without deadlocking.
-        Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .locations("filesystem:" + ddl.toAbsolutePath())
-                .configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
-                .load()
-                .migrate();
+        for (String stream : new String[] {"ddl", "dml"}) {
+            Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .locations("filesystem:" + ddl.resolveSibling(stream).toAbsolutePath())
+                    .table("flyway_" + stream + "_history")
+                    .baselineOnMigrate(true)
+                    .baselineVersion("0")
+                    .configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
+                    .load()
+                    .migrate();
+        }
 
         var admin = new JdbcTemplate(
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));

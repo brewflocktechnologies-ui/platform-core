@@ -1,0 +1,23 @@
+meta {
+  name: 15 A member may not list members (403)
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/api/v1/memberships
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

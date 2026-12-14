@@ -1,0 +1,23 @@
+meta {
+  name: 22 Suspended tenant is closed (403)
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenant
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantB}}
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}

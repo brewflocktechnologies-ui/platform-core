@@ -85,7 +85,7 @@ class SecurityConfigTest {
 
         assertThat(anonymous.getStatus()).isEqualTo(401);
         assertThat(anonymous.getHeader("WWW-Authenticate")).startsWith("Bearer");
-        assertThat(anonymous.getContentAsString()).isEqualTo("{\"error\":\"A valid access token is required\"}");
+        assertThat(anonymous.getContentAsString()).isEqualTo("{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"A valid access token is required\"}");
         assertThat(call(get("/api/v1/me").header("Authorization", basic)).getStatus()).isEqualTo(401);
     }
 

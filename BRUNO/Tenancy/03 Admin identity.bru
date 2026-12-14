@@ -1,0 +1,26 @@
+meta {
+  name: 03 Admin identity
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:post-response {
+  bru.setVar("adminUserId", res.body.userId);
+  // Fresh keys every run, so the folder can be run again
+  const run = Date.now().toString(36);
+  for (const n of ["A", "B", "C"]) { bru.setVar("tenantKey" + n, "bruno-" + n.toLowerCase() + "-" + run); bru.setVar("idempotency" + n, "bruno-" + n + "-" + run); }
+}
+
+assert {
+  res.status: eq 200
+}
