@@ -14,6 +14,10 @@ public final class Permissions {
 
     public static final String SUPPORT_MANAGE = "support.manage";
 
+    public static final String CHAT_CONFIGURE = "chat.configure";
+    public static final String CHAT_AGENT = "chat.agent";
+    public static final String CHAT_SUPERVISE = "chat.supervise";
+
     private Permissions() {
     }
 }

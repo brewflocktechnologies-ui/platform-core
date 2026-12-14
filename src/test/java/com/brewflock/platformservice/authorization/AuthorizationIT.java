@@ -19,6 +19,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import static com.brewflock.platformservice.authorization.Permissions.CHAT_AGENT;
+import static com.brewflock.platformservice.authorization.Permissions.CHAT_CONFIGURE;
+import static com.brewflock.platformservice.authorization.Permissions.CHAT_SUPERVISE;
 import static com.brewflock.platformservice.authorization.Permissions.MEMBER_MANAGE;
 import static com.brewflock.platformservice.authorization.Permissions.ORGANIZATION_MANAGE;
 import static com.brewflock.platformservice.authorization.Permissions.ORGANIZATION_READ;
@@ -36,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AuthorizationIT {
 
     private static final Set<String> EVERYTHING = Set.of(TENANT_READ, TENANT_MANAGE, MEMBER_MANAGE, ORGANIZATION_READ,
-            ORGANIZATION_MANAGE, WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS, Permissions.SUPPORT_MANAGE);
+            ORGANIZATION_MANAGE, WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS, Permissions.SUPPORT_MANAGE, CHAT_CONFIGURE);
     private static final Set<String> TENANT_ADMIN = Set.of(TENANT_READ, MEMBER_MANAGE, ORGANIZATION_READ,
-            ORGANIZATION_MANAGE, WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS, Permissions.SUPPORT_MANAGE);
+            ORGANIZATION_MANAGE, WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS, Permissions.SUPPORT_MANAGE, CHAT_CONFIGURE);
     private static final Set<String> NOTHING = Set.of();
 
     @Autowired
@@ -103,10 +106,11 @@ class AuthorizationIT {
         Set<String> organizationMember = Set.of(TENANT_READ, ORGANIZATION_READ);
         expect(orgMember, Set.of(TENANT_READ), organizationMember, organizationMember, NOTHING);
         expect(workspaceAdmin, Set.of(TENANT_READ), organizationMember,
-                Set.of(TENANT_READ, ORGANIZATION_READ, WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS),
-                Set.of(WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS));
+                Set.of(TENANT_READ, ORGANIZATION_READ, WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS,
+                        CHAT_CONFIGURE, CHAT_AGENT, CHAT_SUPERVISE),
+                Set.of(WORKSPACE_READ, WORKSPACE_MANAGE, WORKSPACE_MEMBERS, CHAT_CONFIGURE, CHAT_AGENT, CHAT_SUPERVISE));
         expect(workspaceMember, Set.of(TENANT_READ), organizationMember,
-                Set.of(TENANT_READ, ORGANIZATION_READ, WORKSPACE_READ), Set.of(WORKSPACE_READ));
+                Set.of(TENANT_READ, ORGANIZATION_READ, WORKSPACE_READ, CHAT_AGENT), Set.of(WORKSPACE_READ, CHAT_AGENT));
     }
 
     @Test
