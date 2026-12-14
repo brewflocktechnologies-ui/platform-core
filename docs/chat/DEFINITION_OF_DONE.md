@@ -90,8 +90,8 @@ image rebuilt, readiness 200; Bruno `Chat` 86/86 requests, 144/144 assertions. N
 | O8 | Coverage and static analysis | NOT VERIFIED | not run |
 | O9 | Independent security and architecture review | MET | `SECURITY_REVIEW.md` (database, security/architecture): findings fixed, two Medium accepted as open. The last two fixes (dispatcher for unavailable tenants, V41.1/V42.1) are **not** independently reviewed |
 | O10 | No `.env`, token or build output in a diff | MET | Gate `git status` and diff search, three repositories |
-| O11 | CI green on the pull requests | NOT VERIFIED | no pull requests yet |
-| O12 | Human approval | NOT MET | pending: owner |
+| O11 | CI green on the pull requests | NOT MET | platform-db green; platform-core fails at checkout: the secret `PLATFORM_DB_TOKEN` is not set |
+| O12 | Human approval | MET | the owner accepted the CONDITIONAL PASS on 2026-12-15 |
 
 ## Design tests T-01..T-26
 
@@ -101,12 +101,11 @@ image rebuilt, readiness 200; Bruno `Chat` 86/86 requests, 144/144 assertions. N
 | Changed: T-12, 18, 20, 24 | MET DIFFERENTLY | as the plan says: disconnect plus 5 minute token; log and metric, no audit row; no publisher role; closed stays closed |
 | Not in V1: T-23, T-25 | MET | nothing claimed; no notes, no workspace transfer |
 
-## Verdict: CONDITIONAL PASS
+## Verdict: CONDITIONAL PASS, accepted by the owner on 2026-12-15
 
-48 MET, 5 MET DIFFERENTLY, 1 NOT MET, 4 NOT VERIFIED. No open defect fails a criterion; it works on the local
+49 MET, 5 MET DIFFERENTLY, 1 NOT MET, 3 NOT VERIFIED. No open defect fails a criterion; it works on the local
 platform. It is **not** releasable to a server until:
 
 1. An independent look at the last two fixes, and the owner's acceptance of the open items in `SECURITY_REVIEW.md`.
-2. CI green, after the chat migrations are on `platform-db` `dev` (O11), and coverage and analysis run (O8).
-3. The owner accepts or fixes the latency miss (05.7), and approves (O12).
-4. Host-route limits exercised (05.6).
+2. CI green (set the secret, after the chat migrations are on `platform-db` `dev`), and coverage and analysis run (O8).
+3. Host-route limits exercised (05.6).
