@@ -1,0 +1,24 @@
+meta {
+  name: 19 AI first on Professional
+  type: http
+  seq: 19
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/support-settings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"mode": "AI_FIRST"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.usable: eq true
+}

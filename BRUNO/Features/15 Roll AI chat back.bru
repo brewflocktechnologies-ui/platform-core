@@ -1,0 +1,19 @@
+meta {
+  name: 15 Roll AI chat back
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{unleashUrl}}/api/admin/projects/default/features/capability.ai-chat/environments/development/off
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: *:*.{{process.env.UNLEASH_ADMIN_SECRET}}
+}
+
+assert {
+  res.status: eq 200
+}

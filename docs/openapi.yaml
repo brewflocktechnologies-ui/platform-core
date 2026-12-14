@@ -3,7 +3,7 @@ info:
   title: Platform Core API
   version: 0.1.0
   description: |
-    The contract (Phases 3 to 5). `TenancyIT` compares its paths, methods and parameter names with what the application serves.
+    The contract (Phases 3 to 6A). `TenancyIT` compares its paths, methods and parameter names with what the application serves.
     Every call needs a Keycloak access token. Errors are RFC 9457 problem details (`application/problem+json`).
     `/api/v1/tenants/**` needs the realm role `platform-admin`. `X-Tenant-ID` only selects a tenant: each call
     verifies the caller's active membership and permission. Pages start at 0, at most 100 items.
@@ -311,6 +311,53 @@ paths:
         - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
         - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
       responses: { "200": { description: "workspaceId, organizationId, userId, permissions", content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceContext" } } } }, "403": { description: Access denied }, "404": { description: Not in this tenant } }
+  /api/v1/me/capabilities:
+    get:
+      summary: What the selected tenant can use now - entitled and rolled out
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { plan: { type: string }, subscriptionStatus: { type: string }, capabilities: { type: array, items: { type: object, properties: { capability: { type: string }, entitled: { type: boolean }, rolledOut: { type: boolean }, allowed: { type: boolean } } } } } } } } }, "403": { description: Not a member, or not allowed } }
+  /api/v1/tenants/{tenantId}/entitlements:
+    get:
+      summary: What the tenant has bought (tenant.read)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { plan: { type: string }, subscriptionStatus: { type: string }, current: { type: boolean }, capabilities: { type: array, items: { type: string } } } } } } }, "403": { description: Not a member, or not allowed } }
+  /api/v1/tenants/{tenantId}/capabilities/{capabilityCode}:
+    get:
+      summary: One capability; an unknown code is not allowed (tenant.read)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: capabilityCode, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { capability: { type: string }, entitled: { type: boolean }, rolledOut: { type: boolean }, allowed: { type: boolean } } } } } }, "403": { description: Not a member, or not allowed } }
+  /api/v1/tenants/{tenantId}/support-settings:
+    get:
+      summary: Support mode (tenant.read)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { mode: { type: string }, usable: { type: boolean }, missing: { type: array, items: { type: string } } } } } } }, "403": { description: Not a member, or not allowed } }
+    patch:
+      summary: Set HUMAN_ONLY, AI_ONLY or AI_FIRST (support.manage)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { type: string, enum: [HUMAN_ONLY, AI_ONLY, AI_FIRST] } } } } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { mode: { type: string }, usable: { type: boolean }, missing: { type: array, items: { type: string } } } } } } }, "400": { description: Invalid request }, "403": { description: Not a member, or not allowed }, "422": { description: The plan does not include what the mode needs }, "409": { description: "Changed by someone else" } }
+  /api/v1/tenants/{tenantId}/subscription:
+    get:
+      summary: The plan of a tenant (platform-admin)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { plan: { type: string }, status: { type: string }, current: { type: boolean }, capabilities: { type: array, items: { type: string } } } } } } }, "403": { description: Not a platform administrator }, "404": { description: No such tenant } }
+    put:
+      summary: Set plan STARTER, PROFESSIONAL or ENTERPRISE and status (platform-admin)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [plan, status], properties: { plan: { type: string, enum: [STARTER, PROFESSIONAL, ENTERPRISE] }, status: { type: string, enum: [TRIAL, ACTIVE, PAST_DUE, CANCELLED, EXPIRED] } } } } }
+      responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { plan: { type: string }, status: { type: string }, current: { type: boolean }, capabilities: { type: array, items: { type: string } } } } } } }, "400": { description: Invalid request }, "403": { description: Not a platform administrator }, "404": { description: No such tenant } }
 components:
   schemas:
     NameRequest: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 200 } } }

@@ -11,6 +11,10 @@ docs {
      - **Local Gateway**: through Traefik as `api.platform.localhost` (sent as the `Host` header to `http://localhost`). Returns 503 for up to 10 seconds after the app starts, until the gateway's health check passes.
      - **Local Direct**: `http://localhost:8081`, straight to the process (`PORT` in `.env`).
 
+  ## Features folder
+
+  Needs the flags profile too (`scripts/up-local.sh identity flags`) and `UNLEASH_ADMIN_SECRET` in `BRUNO/.env`. It switches the AI chat flag and waits for the application to pick it up, so it takes about a minute, and leaves the flag off.
+
   ## Organization folder
 
   Same prerequisites as Tenancy. Creates two tenants per run and walks through organizations, workspaces and every way access ends.

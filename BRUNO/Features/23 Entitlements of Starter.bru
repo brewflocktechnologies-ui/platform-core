@@ -1,0 +1,21 @@
+meta {
+  name: 23 Entitlements of Starter
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{starterId}}/entitlements
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.plan: eq STARTER
+  res.body.capabilities[0]: eq HUMAN_CHAT
+}

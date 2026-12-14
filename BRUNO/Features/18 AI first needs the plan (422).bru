@@ -1,0 +1,23 @@
+meta {
+  name: 18 AI first needs the plan (422)
+  type: http
+  seq: 18
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/tenants/{{starterId}}/support-settings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"mode": "AI_FIRST"}
+}
+
+assert {
+  res.status: eq 422
+}

@@ -26,6 +26,9 @@ services:
       # Keycloak: tokens carry the public issuer; the keys are fetched over the shared network
       OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://auth.platform.localhost/realms/platform-dev}
       OIDC_JWKS_URI: ${OIDC_JWKS_URI_DOCKER:-http://platform-keycloak:8080/realms/platform-dev/protocol/openid-connect/certs}
+      # Feature flags, over the shared network
+      UNLEASH_URL: http://platform-unleash:4242/api
+      UNLEASH_API_TOKEN: ${UNLEASH_API_TOKEN:-}
       # Telemetry: JSON to stdout; metrics port open inside Docker only; traces to Alloy. The image always
       # has the exporter: TRACING_SAMPLE_RATE=0 stops sending (a caller's own sampled traces excepted).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs

@@ -1,0 +1,31 @@
+meta {
+  name: 04 Create the Starter tenant
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{keyStarter}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "starter-{{run}}", "name": "Bruno starter", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("starterId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

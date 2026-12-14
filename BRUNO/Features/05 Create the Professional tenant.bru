@@ -1,0 +1,31 @@
+meta {
+  name: 05 Create the Professional tenant
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{keyPro}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "pro-{{run}}", "name": "Bruno pro", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("proId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

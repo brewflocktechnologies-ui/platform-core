@@ -1,0 +1,23 @@
+meta {
+  name: 07 A user may not set a plan (403)
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{baseUrl}}/api/v1/tenants/{{starterId}}/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+body:json {
+  {"plan": "ENTERPRISE", "status": "ACTIVE"}
+}
+
+assert {
+  res.status: eq 403
+}

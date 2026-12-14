@@ -1,0 +1,23 @@
+meta {
+  name: 20 AI only on Professional
+  type: http
+  seq: 20
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/support-settings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"mode": "AI_ONLY"}
+}
+
+assert {
+  res.status: eq 200
+}

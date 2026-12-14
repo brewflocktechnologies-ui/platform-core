@@ -30,6 +30,12 @@ class TenantServices implements TenantAudit, IdempotencyKeys {
     }
 
     @Override
+    public void recordValue(UUID tenantId, UUID actorUserId, String action, String resourceType, UUID resourceId,
+                            String value) {
+        store.record(tenantId, actorUserId, action, resourceType, resourceId, "value", value);
+    }
+
+    @Override
     public Optional<UUID> claim(UUID userId, String key, String request, UUID resourceId) {
         // The keys are the user's own, under their row-level security setting
         transaction.useUser(userId);

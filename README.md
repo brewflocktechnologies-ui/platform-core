@@ -81,6 +81,6 @@ The native binary takes the same environment variables; it does not read `.env`.
 
 ## Known state
 
-Identity, tenancy and organizations: `GET /api/v1/me`, tenant administration under `/api/v1/tenants` (realm role `platform-admin`), and, with `X-Tenant-ID`, memberships, organizations and workspaces. The contract is `docs/openapi.yaml`. No resource authorization or chat yet.
+Identity, tenancy, organizations and entitlements: `GET /api/v1/me`, tenant and plan administration under `/api/v1/tenants` (realm role `platform-admin`), and for members memberships, organizations, workspaces, capabilities and support mode. The contract is `docs/openapi.yaml`. No chat or AI runtime yet.
 
 Signing in locally needs `docker compose --profile identity up -d` in `INFRA/platform-infra`; the `BRUNO` folder `Identity` does it end to end.

@@ -1,0 +1,19 @@
+meta {
+  name: 24 Another tenant is closed to the user (403)
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{proId}}/entitlements
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{userToken}}
+}
+
+assert {
+  res.status: eq 403
+}
