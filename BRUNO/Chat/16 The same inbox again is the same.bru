@@ -1,0 +1,28 @@
+meta {
+  name: 16 The same inbox again is the same
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"code": "support", "name": "Support"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.id: eq {{inboxId}}
+}

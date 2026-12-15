@@ -1,0 +1,31 @@
+meta {
+  name: 06 Create the tenant
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: chat-{{run}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "chat-{{run}}", "name": "Bruno chat", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("tenantId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

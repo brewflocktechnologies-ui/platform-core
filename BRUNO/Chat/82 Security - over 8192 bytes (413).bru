@@ -1,0 +1,29 @@
+meta {
+  name: 82 Security - over 8192 bytes (413)
+  type: http
+  seq: 82
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "7f1d1d8e-3f0a-4f57-9a0e-2f4f0c0c0004", "body": "{{long}}"}
+}
+
+script:pre-request {
+  bru.setVar("long", "x".repeat(8193));
+}
+
+assert {
+  res.status: eq 413
+  res.body.code: eq CHAT_MESSAGE_TOO_LARGE
+}

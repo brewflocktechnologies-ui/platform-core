@@ -1,0 +1,27 @@
+meta {
+  name: 08 Add the agent to the tenant
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{agentUserId}}", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+}

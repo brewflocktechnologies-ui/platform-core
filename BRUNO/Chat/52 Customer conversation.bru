@@ -1,0 +1,21 @@
+meta {
+  name: 52 Customer conversation
+  type: http
+  seq: 52
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.handlingState: eq HUMAN_ACTIVE
+}

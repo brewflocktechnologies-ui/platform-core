@@ -1,0 +1,29 @@
+meta {
+  name: 43 The customer sends
+  type: http
+  seq: 43
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}/messages
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "{{second}}", "body": "Thank you"}
+}
+
+script:pre-request {
+  bru.setVar("second", bru.interpolate("{{$randomUUID}}"));
+}
+
+assert {
+  res.status: eq 201
+  res.body.seq: eq 3
+}

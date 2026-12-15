@@ -1,0 +1,28 @@
+meta {
+  name: 24 A user who is not in the inbox cannot be taken out of it (404)
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes/{{inboxId}}/agents/{{agentUserId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"enabled": false}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq CHAT_NOT_FOUND
+}

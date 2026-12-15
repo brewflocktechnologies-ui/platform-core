@@ -1,0 +1,23 @@
+meta {
+  name: 07 Set the plan
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{baseUrl}}/api/v1/tenants/{{tenantId}}/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"plan": "ENTERPRISE", "status": "ACTIVE"}
+}
+
+assert {
+  res.status: eq 200
+}

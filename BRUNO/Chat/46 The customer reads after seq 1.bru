@@ -1,0 +1,22 @@
+meta {
+  name: 46 The customer reads after seq 1
+  type: http
+  seq: 46
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}/messages?afterSeq=1
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 2
+  res.body.lastMessageSeq: eq 3
+}

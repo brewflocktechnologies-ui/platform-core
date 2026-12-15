@@ -1,0 +1,23 @@
+meta {
+  name: 05 Agent identity
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+script:post-response {
+  bru.setVar("agentUserId", res.body.userId);
+}
+
+assert {
+  res.status: eq 200
+}

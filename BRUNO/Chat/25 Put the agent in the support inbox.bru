@@ -1,0 +1,27 @@
+meta {
+  name: 25 Put the agent in the support inbox
+  type: http
+  seq: 25
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/inboxes/{{inboxId}}/agents/{{agentUserId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"enabled": true}
+}
+
+assert {
+  res.status: eq 200
+}

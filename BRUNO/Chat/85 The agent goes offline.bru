@@ -1,0 +1,27 @@
+meta {
+  name: 85 The agent goes offline
+  type: http
+  seq: 85
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/agents/me/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"status": "OFFLINE"}
+}
+
+assert {
+  res.status: eq 200
+}

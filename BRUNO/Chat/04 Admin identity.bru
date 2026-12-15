@@ -1,0 +1,27 @@
+meta {
+  name: 04 Admin identity
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:pre-request {
+  bru.setVar("run", Date.now().toString(36));
+}
+
+script:post-response {
+  bru.setVar("adminUserId", res.body.userId);
+}
+
+assert {
+  res.status: eq 200
+}

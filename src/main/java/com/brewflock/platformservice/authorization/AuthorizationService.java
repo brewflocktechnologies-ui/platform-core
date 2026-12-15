@@ -40,6 +40,12 @@ public interface AuthorizationService {
     /** For revoking only: the user's roles count whatever the state of the workspace and organization. */
     Set<String> forRemovalInWorkspace(UUID userId, UUID tenantId, UUID workspaceId);
 
+    /** Whether the workspace and its organization are both active. */
+    boolean workspaceOpen(UUID tenantId, UUID workspaceId);
+
+    /** Whether the tenant has such a workspace at all: tells "no such thing" from "not allowed". */
+    boolean workspaceExists(UUID tenantId, UUID workspaceId);
+
     /** Refuses unless the permission is among those given. */
     void require(Set<String> permissions, String permission);
 }

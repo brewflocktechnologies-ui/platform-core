@@ -1,0 +1,28 @@
+meta {
+  name: 56 Idempotency - the former assignee cannot transfer again (403)
+  type: http
+  seq: 56
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/transfer
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"toInboxId": "{{billingId}}"}
+}
+
+assert {
+  res.status: eq 403
+  res.body.code: eq CHAT_NOT_ASSIGNED
+}

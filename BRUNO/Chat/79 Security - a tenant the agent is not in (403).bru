@@ -1,0 +1,23 @@
+meta {
+  name: 79 Security - a tenant the agent is not in (403)
+  type: http
+  seq: 79
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/agents/me
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 00000000-0000-4000-8000-000000000000
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 403
+}

@@ -1,5 +1,7 @@
 package com.brewflock.platformservice.tenancy.internal;
 
+import com.brewflock.platformservice.tenancy.TenantWork;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -14,7 +16,7 @@ import java.util.function.Supplier;
  * carries nothing to its next user.
  */
 @Component
-class TenantTransaction {
+class TenantTransaction implements TenantWork {
 
     private final TransactionTemplate transaction;
     private final JdbcClient jdbc;
@@ -22,6 +24,22 @@ class TenantTransaction {
     TenantTransaction(PlatformTransactionManager transactions, JdbcClient jdbc) {
         this.transaction = new TransactionTemplate(transactions);
         this.jdbc = jdbc;
+    }
+
+    @Override
+    public <T> T run(UUID tenantId, Supplier<T> work) {
+        return forTenant(tenantId, () -> {
+            try (var ignored = MDC.putCloseable("tenant_id", tenantId.toString())) {
+                return work.get();
+            }
+        });
+    }
+
+    @Override
+    public boolean active() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM platform.tenant "
+                        + "WHERE id = NULLIF(current_setting('app.tenant_id', true), '')::uuid AND status = 'ACTIVE')")
+                .query(Boolean.class).single();
     }
 
     <T> T forTenant(UUID tenantId, Supplier<T> work) {

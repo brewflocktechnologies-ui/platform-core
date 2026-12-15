@@ -1,0 +1,21 @@
+meta {
+  name: 69 The signed-in customer closes it
+  type: http
+  seq: 69
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{secondConversation}}/close
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{signedIn}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.closeReason: eq CUSTOMER_CLOSED
+}

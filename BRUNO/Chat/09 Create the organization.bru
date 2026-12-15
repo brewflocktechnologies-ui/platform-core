@@ -1,0 +1,32 @@
+meta {
+  name: 09 Create the organization
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: chat-{{run}}-org
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Chat"}
+}
+
+script:post-response {
+  bru.setVar("organizationId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

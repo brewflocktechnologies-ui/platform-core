@@ -1,0 +1,23 @@
+meta {
+  name: 53 Agent conversation
+  type: http
+  seq: 53
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+assert {
+  res.status: eq 200
+}

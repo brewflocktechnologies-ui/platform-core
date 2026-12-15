@@ -1,0 +1,32 @@
+meta {
+  name: 20 Create the widget site
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/widget-sites
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"inboxId": "{{inboxId}}", "name": "Bruno", "allowedOrigins": ["http://chat-sim.platform.localhost"], "allowAnonymous": true}
+}
+
+script:post-response {
+  bru.setVar("siteId", res.body.id);
+  bru.setVar("widgetKey", res.body.publicKey);
+}
+
+assert {
+  res.status: eq 201
+}

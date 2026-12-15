@@ -1,0 +1,27 @@
+meta {
+  name: 14 Add the agent to the workspace
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{workspaceId}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{agentUserId}}", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,25 @@
+meta {
+  name: 35 Idempotency - the same create again
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "{{firstMessage}}", "body": "My order has not arrived", "subject": "Order"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.id: eq {{conversationId}}
+}

@@ -1,0 +1,28 @@
+meta {
+  name: 42 Idempotency - the same reply again
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/messages
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"clientMessageId": "{{reply}}", "body": "I am looking it up"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.seq: eq 2
+}

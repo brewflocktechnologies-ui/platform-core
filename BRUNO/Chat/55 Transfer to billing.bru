@@ -1,0 +1,28 @@
+meta {
+  name: 55 Transfer to billing
+  type: http
+  seq: 55
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/conversations/{{conversationId}}/transfer
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+body:json {
+  {"toInboxId": "{{billingId}}"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.inboxId: eq {{billingId}}
+}

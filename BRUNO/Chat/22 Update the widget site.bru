@@ -1,0 +1,28 @@
+meta {
+  name: 22 Update the widget site
+  type: http
+  seq: 22
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/widget-sites/{{siteId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Bruno shop"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.name: eq Bruno shop
+}

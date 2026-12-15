@@ -117,6 +117,19 @@ class PostgresAuthorizationService implements AuthorizationService {
     }
 
     @Override
+    public boolean workspaceOpen(UUID tenantId, UUID workspaceId) {
+        return resources.workspace(tenantId, workspaceId)
+                .filter(workspace -> workspace.active() && resources.organization(tenantId, workspace.organizationId())
+                        .filter(ResourceOwnershipVerifier.Organization::active).isPresent())
+                .isPresent();
+    }
+
+    @Override
+    public boolean workspaceExists(UUID tenantId, UUID workspaceId) {
+        return resources.workspace(tenantId, workspaceId).isPresent();
+    }
+
+    @Override
     public void require(Set<String> permissions, String permission) {
         if (!permissions.contains(permission)) {
             throw denied("resource_permission");

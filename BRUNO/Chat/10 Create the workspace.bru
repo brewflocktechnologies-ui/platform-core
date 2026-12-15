@@ -1,0 +1,32 @@
+meta {
+  name: 10 Create the workspace
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/{{organizationId}}/workspaces
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: chat-{{run}}-ws
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Support"}
+}
+
+script:post-response {
+  bru.setVar("workspaceId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

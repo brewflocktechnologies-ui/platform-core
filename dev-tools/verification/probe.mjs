@@ -38,11 +38,11 @@ const results = [];
 const mine = (await send('api.platform.localhost', 'GET', '/api/v1/me/tenants', { authorization: `Bearer ${admin}` })).data;
 const ownTenant = (mine.items ?? mine)[0]?.tenantId ?? (mine.items ?? mine)[0]?.id ?? randomUUID();
 
-async function probe(operation, token, tenant, ids, body) {
+async function probe(operation, token, tenant, ids, body, extra) {
   const url = operation.path.replace('{capabilityCode}', 'NOPE').replace(/\{[^}]+\}/g, ids);
   const headers = { 'x-xsrf-token': csrf, cookie: `XSRF-TOKEN=${csrf}`, 'idempotency-key': randomUUID(),
     ...(token && { authorization: `Bearer ${token}` }), ...(tenant && { 'x-tenant-id': tenant }),
-    ...(body !== undefined && { 'content-type': 'application/json' }) };
+    ...(body !== undefined && { 'content-type': 'application/json' }), ...extra };
   const response = await send('api.platform.localhost', operation.method, url, headers, body);
   results.push({ request: { method: operation.method, url: `http://api.platform.localhost${url}` }, response });
 }
@@ -58,6 +58,13 @@ for (const operation of operations) {
   await probe(operation, admin, ownTenant, unknown, none);
   await probe(operation, admin, ownTenant, 'not-a-uuid', none);
   await probe(operation, admin, undefined, unknown, none);
+  // Chat customers: a made-up session, so that the session and the widget checks are what refuses
+  if (operation.path.startsWith('/api/v1/chat/widget/')) {
+    const forged = { origin: 'https://evil.example', 'x-chat-session': `${ownTenant}.${'A'.repeat(43)}` };
+    await probe(operation, null, undefined, unknown, none, forged);
+    await probe(operation, null, undefined, 'not-a-uuid', none, forged);
+    await probe(operation, null, undefined, unknown, body, { origin: forged.origin, 'x-chat-session': 'garbage' });
+  }
 }
 
 writeFileSync(process.argv[2], JSON.stringify(results));

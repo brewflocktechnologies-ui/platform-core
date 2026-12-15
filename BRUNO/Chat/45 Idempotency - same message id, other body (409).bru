@@ -1,0 +1,25 @@
+meta {
+  name: 45 Idempotency - same message id, other body (409)
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/widget/conversations/{{conversationId}}/messages
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: http://chat-sim.platform.localhost
+  X-Chat-Session: {{visitor}}
+}
+
+body:json {
+  {"clientMessageId": "{{second}}", "body": "Changed"}
+}
+
+assert {
+  res.status: eq 409
+  res.body.code: eq CHAT_IDEMPOTENCY_CONFLICT
+}

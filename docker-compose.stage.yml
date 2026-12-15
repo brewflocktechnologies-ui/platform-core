@@ -1,8 +1,9 @@
 # platform-core on the stage server, behind the gateway of INFRA/platform-infra's compose.stage.yaml. That stack
 # must be up with the profiles identity and flags. Values come from the server's .env:
 #   docker compose -f docker-compose.yml -f docker-compose.stage.yml up -d --no-build
-# The server .env needs APP_IMAGE, API_HOST, OIDC_ISSUER_URI, DB_USER, DB_PASSWORD, ADMIN_PASSWORD and
-# UNLEASH_API_TOKEN (without the token every flag silently keeps its default).
+# The server .env needs APP_IMAGE, API_HOST, OIDC_ISSUER_URI, DB_USER, DB_PASSWORD, ADMIN_PASSWORD,
+# UNLEASH_API_TOKEN (without the token every flag silently keeps its default) and, for chat, NATS_USER,
+# NATS_PASSWORD, CENTRIFUGO_API_KEY, CENTRIFUGO_TOKEN_SECRET (the values of platform-infra) and CHAT_STAFF_ORIGINS.
 # Not yet run against a real server.
 services:
   app:
@@ -12,6 +13,7 @@ services:
       OIDC_JWKS_URI: http://platform-keycloak:8080/realms/platform/protocol/openid-connect/certs
       # No monitoring stack on stage yet
       TRACING_SAMPLE_RATE: "0"
+      CENTRIFUGO_PUBLIC_URL: wss://${API_HOST:?Set API_HOST}/connection/websocket
     networks: !override
       - platform-local
       - platform-db
@@ -21,7 +23,31 @@ services:
       # The API only: no actuator, Swagger UI or console from the internet
       - traefik.http.routers.platform-core.rule=Host(`${API_HOST:?Set API_HOST}`) && PathPrefix(`/api/`)
       - traefik.http.routers.platform-core.entrypoints=websecure
+      # Explicit: without it the priority is the rule's length, which would outrank the chat routers below
+      - traefik.http.routers.platform-core.priority=10
       - traefik.http.routers.platform-core.tls.certresolver=le
+      # Requests at most 64 KiB (413). Keep in step with docker-compose.yml
+      - traefik.http.routers.platform-core.middlewares=platform-core-body
+      - traefik.http.middlewares.platform-core-body.buffering.maxRequestBodyBytes=65536
       - traefik.http.services.platform-core.loadbalancer.server.port=8080
       - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
       - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s
+      # Chat's public routes: limited per source address (429), requests at most 16 KiB (413). Keep in step with
+      # INFRA/platform-infra/traefik/routes/platform-core.yml
+      - traefik.http.routers.platform-core-widget.rule=Host(`${API_HOST}`) && PathPrefix(`/api/v1/chat/widget`)
+      - traefik.http.routers.platform-core-widget.entrypoints=websecure
+      - traefik.http.routers.platform-core-widget.tls.certresolver=le
+      - traefik.http.routers.platform-core-widget.priority=11
+      - traefik.http.routers.platform-core-widget.service=platform-core
+      - traefik.http.routers.platform-core-widget.middlewares=platform-core-chat-rate,platform-core-chat-body
+      - traefik.http.routers.platform-core-widget-bootstrap.rule=Host(`${API_HOST}`) && PathPrefix(`/api/v1/chat/widget/bootstrap`)
+      - traefik.http.routers.platform-core-widget-bootstrap.entrypoints=websecure
+      - traefik.http.routers.platform-core-widget-bootstrap.tls.certresolver=le
+      - traefik.http.routers.platform-core-widget-bootstrap.priority=12
+      - traefik.http.routers.platform-core-widget-bootstrap.service=platform-core
+      - traefik.http.routers.platform-core-widget-bootstrap.middlewares=platform-core-chat-bootstrap-rate,platform-core-chat-body
+      - traefik.http.middlewares.platform-core-chat-rate.ratelimit.average=${CHAT_WIDGET_RATE:-50}
+      - traefik.http.middlewares.platform-core-chat-rate.ratelimit.burst=100
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.average=${CHAT_BOOTSTRAP_RATE:-5}
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.burst=60
+      - traefik.http.middlewares.platform-core-chat-body.buffering.maxRequestBodyBytes=16384
