@@ -1,0 +1,19 @@
+meta {
+  name: 27 The registry filters by status
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants?status=ACTIVE&q=t-
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}

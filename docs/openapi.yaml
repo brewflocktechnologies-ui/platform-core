@@ -25,6 +25,17 @@ paths:
         - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
       responses: { "200": { description: "items: tenantId, tenantKey, name, status, role; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/OwnTenant" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } } }
   /api/v1/tenants:
+    get:
+      summary: The tenant registry, newest first (platform-admin)
+      parameters:
+        - { name: q, in: query, description: "Text in the name or key", schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { type: string, enum: [PROVISIONING, ACTIVE, SUSPENDED, ARCHIVED, DELETED] } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: "items: id, tenantKey, name, status, createdAt, activeMembers, plan; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/TenantSummary" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }
+        "400": { description: Invalid request }
+        "403": { description: Not a platform administrator }
     post:
       summary: Create a tenant with its first owner
       parameters:
@@ -67,6 +78,39 @@ paths:
     post:
       parameters: [ { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } } ]
       responses: { "400": { description: Invalid request }, "403": { description: Access denied }, "404": { description: Not found }, "200": { description: "Active, also if it already was", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "409": { description: Not possible from this state } }
+  /api/v1/tenants/{tenantId}/memberships:
+    get:
+      summary: Members of a tenant with name and e-mail (platform-admin)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: "items: id, userId, displayName, email, role, status, createdAt; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/MemberDetail" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }
+        "400": { description: Invalid request }
+        "403": { description: Not a platform administrator }
+        "404": { description: No such tenant }
+  /api/v1/tenants/{tenantId}/audit:
+    get:
+      summary: The audit trail of a tenant, newest first (platform-admin)
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: "items: id, actorUserId, action, resourceType, resourceId, createdAt; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } }
+        "400": { description: Invalid request }
+        "403": { description: Not a platform administrator }
+        "404": { description: No such tenant }
+  /api/v1/platform/users:
+    get:
+      summary: Active users whose e-mail starts with the text, at most 20 (platform-admin)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+      responses:
+        "200": { description: "items: id, displayName, email", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/UserHit" } } } } } } }
+        "400": { description: q is too short or too long }
+        "403": { description: Not a platform administrator }
   /api/v1/tenant:
     get:
       summary: The selected tenant (tenant.read)
@@ -915,6 +959,10 @@ components:
     OwnTenant: { type: object, properties: { tenantId: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, role: { type: string } } }
     Tenant: { type: object, properties: { id: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } }
     TenantMembership: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, revokedAt: { type: string, format: date-time } } }
+    TenantSummary: { type: object, properties: { id: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, activeMembers: { type: integer }, plan: { type: string, nullable: true } } }
+    MemberDetail: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, displayName: { type: string }, email: { type: string }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
+    AuditEntry: { type: object, properties: { id: { type: string, format: uuid }, actorUserId: { type: string, format: uuid }, action: { type: string }, resourceType: { type: string }, resourceId: { type: string, format: uuid }, createdAt: { type: string, format: date-time } } }
+    UserHit: { type: object, properties: { id: { type: string, format: uuid }, displayName: { type: string }, email: { type: string } } }
     Organization: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
     Workspace: { type: object, properties: { id: { type: string, format: uuid }, organizationId: { type: string, format: uuid }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
     Member: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }

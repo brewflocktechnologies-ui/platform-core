@@ -1,0 +1,19 @@
+meta {
+  name: 31 Find a user by e-mail start
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{baseUrl}}/api/v1/platform/users?q=ad
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -57,6 +57,18 @@ class TenantTransaction implements TenantWork {
         });
     }
 
+    /**
+     * No tenant, but the platform-admin setting: row-level security then lets this transaction read the tenant
+     * registry across tenants. Only the registry tables have a policy for it, and it never writes. The caller
+     * must already have verified the platform-admin role (SecurityConfig).
+     */
+    <T> T forPlatformAdmin(Supplier<T> work) {
+        return ownTransaction(() -> {
+            jdbc.sql("SELECT set_config('app.platform_admin', 'on', true)").query(String.class).single();
+            return work.get();
+        });
+    }
+
     // Never nested: an inner tenant would stay set for the rest of the outer transaction
     private <T> T ownTransaction(Supplier<T> work) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

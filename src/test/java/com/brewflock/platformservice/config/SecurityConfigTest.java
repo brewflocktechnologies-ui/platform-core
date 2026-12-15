@@ -46,6 +46,7 @@ class SecurityConfigTest {
     private static final String HEALTH_PATH = "/actuator/health";
     private static final String OK = "ok";
     private static final String STAFF_ORIGIN = "http://staff.test";
+    private static final String WEB_ORIGIN = "http://web.test";
     private static final String WIDGET_PATH = "/api/v1/chat/widget/ping";
     private static final String STAFF_PATH = "/api/v1/chat/ping";
 
@@ -62,6 +63,7 @@ class SecurityConfigTest {
         registry.add("app.security.admin.password", () -> ADMIN_VALUE);
         registry.add("app.metrics.port", () -> 9081);
         registry.add("app.chat.staff-origins", () -> STAFF_ORIGIN);
+        registry.add("app.web.origins", () -> WEB_ORIGIN);
     }
 
     @BeforeEach
@@ -216,14 +218,19 @@ class SecurityConfigTest {
         assertThat(call(post(STAFF_PATH)).getStatus()).isIn(401, 403);
     }
 
-    // As before chat: no other API path answers another origin
+    // The REST API answers only the configured web origins; the chat staff origin is not one of them
     @Test
-    void theRestOfTheApiAnswersNoPreflight() throws Exception {
+    void theRestOfTheApiAnswersOnlyTheWebOrigins() throws Exception {
         MockHttpServletResponse refused = call(preflight("/api/v1/me", STAFF_ORIGIN));
+        MockHttpServletResponse allowed = call(preflight("/api/v1/me", WEB_ORIGIN));
 
-        // Refused by the token check, not answered by CORS
-        assertThat(refused.getStatus()).isEqualTo(401);
+        assertThat(refused.getStatus()).isEqualTo(403);
         assertThat(refused.getHeader("Access-Control-Allow-Origin")).isNull();
+        assertThat(allowed.getStatus()).isEqualTo(200);
+        assertThat(allowed.getHeader("Access-Control-Allow-Origin")).isEqualTo(WEB_ORIGIN);
+        assertThat(allowed.getHeader("Access-Control-Allow-Credentials")).isNull();
+        // A call from that origin still needs a token
+        assertThat(call(get("/api/v1/me").header("Origin", WEB_ORIGIN)).getStatus()).isEqualTo(401);
     }
 
     private static MockHttpServletRequestBuilder preflight(String path, String origin) {

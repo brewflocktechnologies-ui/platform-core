@@ -1,0 +1,20 @@
+meta {
+  name: 28 Members of tenant A with names
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants/{{tenantA}}/memberships
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: gte 1
+}

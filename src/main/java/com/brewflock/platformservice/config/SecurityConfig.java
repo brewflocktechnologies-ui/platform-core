@@ -128,9 +128,12 @@ public class SecurityConfig {
      */
     @Bean
     @Order(5)
-    public SecurityFilterChain restApiSecurityChain(HttpSecurity http) {
+    public SecurityFilterChain restApiSecurityChain(HttpSecurity http,
+            @Value("${app.web.origins:}") List<String> webOrigins) {
+        CorsConfiguration web = cors(webOrigins);
         http
                 .securityMatcher("/api/**")
+                .cors(cors -> cors.configurationSource(request -> web))
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -138,7 +141,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/tenants/*/entitlements", "/api/v1/tenants/*/capabilities/*",
                                 "/api/v1/tenants/*/support-settings").authenticated()
                         // Tenant lifecycle and plans are for platform administrators
-                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**").hasRole(PlatformRoles.ADMIN)
+                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**", "/api/v1/platform/**")
+                        .hasRole(PlatformRoles.ADMIN)
                         .anyRequest().authenticated());
         statelessWithBearerTokens(http);
         return http.build();
@@ -149,7 +153,7 @@ public class SecurityConfig {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Chat-Session", "X-Tenant-ID"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Chat-Session", "X-Tenant-ID", "Idempotency-Key"));
         cors.setMaxAge(600L);
         return cors;
     }
