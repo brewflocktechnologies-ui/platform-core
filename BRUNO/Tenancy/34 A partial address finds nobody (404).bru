@@ -1,0 +1,23 @@
+meta {
+  name: 34 A partial address finds nobody (404)
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/api/v1/memberships/lookup?email=admin
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 404
+}

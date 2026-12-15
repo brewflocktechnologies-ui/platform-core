@@ -125,12 +125,12 @@ paths:
       responses: { "400": { description: Invalid request }, "409": { description: "Not active, or not possible now" }, "200": { description: "Tenant", content: { application/json: { schema: { $ref: "#/components/schemas/Tenant" } } } }, "403": { description: Access denied } }
   /api/v1/memberships:
     get:
-      summary: Members (member.manage)
+      summary: Members with name and e-mail (member.manage)
       parameters:
         - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
         - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
-      responses: { "400": { description: Invalid request }, "403": { description: Access denied }, "200": { description: "items: id, userId, role, status; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/TenantMembership" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } } }
+      responses: { "400": { description: Invalid request }, "403": { description: Access denied }, "200": { description: "items: id, userId, displayName, email, role, status, createdAt, revokedAt; page, size, total", content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/TenantMembership" } }, page: { type: integer }, size: { type: integer }, total: { type: integer } } } } } } }
     post:
       summary: Add a member (member.manage; an owner needs tenant.manage). Repeating it changes nothing
       parameters: [ { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } } ]
@@ -145,6 +145,13 @@ paths:
                 userId: { type: string, format: uuid }
                 role: { type: string, enum: [OWNER, ADMIN, MEMBER] }
       responses: { "400": { description: Invalid request }, "200": { description: "Membership", content: { application/json: { schema: { $ref: "#/components/schemas/TenantMembership" } } } }, "403": { description: Access denied }, "409": { description: Already a member with another role }, "422": { description: Unknown or inactive user } }
+  /api/v1/memberships/lookup:
+    get:
+      summary: Find a user by their whole e-mail address, to add them (member.manage). A partial address finds nothing
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: email, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 254 } }
+      responses: { "400": { description: Invalid request }, "200": { description: "The active user: id, displayName, email", content: { application/json: { schema: { $ref: "#/components/schemas/UserHit" } } } }, "403": { description: Access denied }, "404": { description: No active user has that address } }
   /api/v1/memberships/{membershipId}:
     patch:
       summary: Change role
@@ -958,14 +965,14 @@ components:
     Identity: { type: object, properties: { userId: { type: string, format: uuid }, displayName: { type: string }, email: { type: string }, status: { type: string } } }
     OwnTenant: { type: object, properties: { tenantId: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, role: { type: string } } }
     Tenant: { type: object, properties: { id: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } }
-    TenantMembership: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, revokedAt: { type: string, format: date-time } } }
+    TenantMembership: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, displayName: { type: string, nullable: true }, email: { type: string, nullable: true }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, revokedAt: { type: string, format: date-time } } }
     TenantSummary: { type: object, properties: { id: { type: string, format: uuid }, tenantKey: { type: string }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time }, activeMembers: { type: integer }, plan: { type: string, nullable: true } } }
     MemberDetail: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, displayName: { type: string }, email: { type: string }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
     AuditEntry: { type: object, properties: { id: { type: string, format: uuid }, actorUserId: { type: string, format: uuid }, action: { type: string }, resourceType: { type: string }, resourceId: { type: string, format: uuid }, createdAt: { type: string, format: date-time } } }
     UserHit: { type: object, properties: { id: { type: string, format: uuid }, displayName: { type: string }, email: { type: string } } }
     Organization: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
     Workspace: { type: object, properties: { id: { type: string, format: uuid }, organizationId: { type: string, format: uuid }, name: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
-    Member: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
+    Member: { type: object, properties: { id: { type: string, format: uuid }, userId: { type: string, format: uuid }, displayName: { type: string, nullable: true }, email: { type: string, nullable: true }, role: { type: string }, status: { type: string }, createdAt: { type: string, format: date-time } } }
     WorkspaceContext: { type: object, properties: { workspaceId: { type: string, format: uuid }, organizationId: { type: string, format: uuid }, userId: { type: string, format: uuid }, permissions: { type: array, items: { type: string } } } }
     ChatCreateInbox: { type: object, required: [code, name], properties: { code: { type: string, pattern: "^[a-z0-9-]{2,40}$" }, name: { type: string, minLength: 1, maxLength: 100 } } }
     ChatUpdateInbox: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 100 }, status: { type: string, enum: [ACTIVE, INACTIVE] } } }

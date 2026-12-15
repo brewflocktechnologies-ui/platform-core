@@ -21,11 +21,21 @@ final class Responses {
         }
     }
 
-    record MembershipResponse(UUID id, UUID userId, MemberRole role, MembershipStatus status,
-                              Instant createdAt, Instant revokedAt) {
+    record MembershipResponse(UUID id, UUID userId, String displayName, String email, MemberRole role,
+                              MembershipStatus status, Instant createdAt, Instant revokedAt) {
         static MembershipResponse of(Membership m) {
-            return new MembershipResponse(m.id(), m.userId(), m.role(), m.status(), m.createdAt(), m.revokedAt());
+            return new MembershipResponse(m.id(), m.userId(), null, null, m.role(), m.status(), m.createdAt(),
+                    m.revokedAt());
         }
+
+        static MembershipResponse of(TenantMembers.Listed l) {
+            Membership m = l.membership();
+            return new MembershipResponse(m.id(), m.userId(), l.displayName(), l.email(), m.role(), m.status(),
+                    m.createdAt(), m.revokedAt());
+        }
+    }
+
+    record UserResponse(UUID id, String displayName, String email) {
     }
 
     static <S, T> TenantMembers.Page<T> page(TenantMembers.Page<S> page, Function<S, T> map) {

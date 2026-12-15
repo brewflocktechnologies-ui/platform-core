@@ -1,0 +1,23 @@
+meta {
+  name: 33 Nobody has that e-mail (404)
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{baseUrl}}/api/v1/memberships/lookup?email=nobody-at-all@example.test
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantA}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 404
+}

@@ -5,6 +5,7 @@ import com.brewflock.platformservice.tenancy.internal.domain.MemberRole;
 import com.brewflock.platformservice.tenancy.internal.web.Responses.MembershipResponse;
 import com.brewflock.platformservice.tenancy.internal.web.Responses.TenantResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -73,6 +74,18 @@ class CurrentTenantController {
                                                 @RequestParam(defaultValue = "0") @Min(0) int page,
                                                 @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return Responses.page(members.list(token, tenantId, page, size), MembershipResponse::of);
+    }
+
+    @Operation(summary = "Find a user by their whole e-mail address, to add them")
+    @ApiResponse(responseCode = "200", description = "The active user")
+    @ApiResponse(responseCode = "404", description = "No active user has that address")
+    @GetMapping("/memberships/lookup")
+    Responses.UserResponse lookup(@AuthenticationPrincipal Jwt token, @RequestHeader(TENANT_HEADER) UUID tenantId,
+                                  @RequestParam @NotBlank @Size(max = 254) String email) {
+        return members.lookup(token, tenantId, email)
+                .map(p -> new Responses.UserResponse(p.id(), p.displayName(), p.email()))
+                .orElseThrow(() -> new com.brewflock.platformservice.problem.DomainException(
+                        com.brewflock.platformservice.problem.DomainException.Kind.NOT_FOUND, "No such user"));
     }
 
     @Operation(summary = "Add a member who has signed in before")

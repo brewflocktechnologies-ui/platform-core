@@ -100,26 +100,27 @@ class OrganizationStore {
     private static RowMapper<Member> member(Level level) {
         return (rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
                 level.role(rs.getString("role_code")), "ACTIVE".equals(rs.getString("status")),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(), rs.getString("display_name"), rs.getString("email"));
     }
 
     private static String memberSelect(Level level) {
-        return "SELECT id, user_id, role_code, status, created_at FROM " + level.table + " "
-                + "WHERE tenant_id = :tenant AND " + level.parentColumn + " = :parent ";
+        return "SELECT m.id, m.user_id, m.role_code, m.status, m.created_at, u.display_name, u.email FROM " + level.table
+                + " m LEFT JOIN platform.platform_user u ON u.id = m.user_id "
+                + "WHERE m.tenant_id = :tenant AND m." + level.parentColumn + " = :parent ";
     }
 
     Optional<Member> member(Level level, UUID tenant, UUID parent, UUID id) {
-        return jdbc.sql(memberSelect(level) + "AND id = :id")
+        return jdbc.sql(memberSelect(level) + "AND m.id = :id")
                 .param("tenant", tenant).param("parent", parent).param("id", id).query(member(level)).optional();
     }
 
     Optional<Member> memberOf(Level level, UUID tenant, UUID parent, UUID user) {
-        return jdbc.sql(memberSelect(level) + "AND user_id = :user")
+        return jdbc.sql(memberSelect(level) + "AND m.user_id = :user")
                 .param("tenant", tenant).param("parent", parent).param("user", user).query(member(level)).optional();
     }
 
     List<Member> members(Level level, UUID tenant, UUID parent, int size, long offset) {
-        return jdbc.sql(memberSelect(level) + "ORDER BY created_at, id LIMIT :size OFFSET :offset")
+        return jdbc.sql(memberSelect(level) + "ORDER BY m.created_at, m.id LIMIT :size OFFSET :offset")
                 .param("tenant", tenant).param("parent", parent).param("size", size).param("offset", offset)
                 .query(member(level)).list();
     }

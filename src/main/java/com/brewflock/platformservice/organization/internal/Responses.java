@@ -19,9 +19,11 @@ final class Responses {
         }
     }
 
-    record MemberResponse(UUID id, UUID userId, Role role, String status, Instant createdAt) {
+    record MemberResponse(UUID id, UUID userId, String displayName, String email, Role role, String status,
+                          Instant createdAt) {
         static MemberResponse of(Member m) {
-            return new MemberResponse(m.id(), m.userId(), m.role(), m.active() ? "ACTIVE" : "REVOKED", m.createdAt());
+            return new MemberResponse(m.id(), m.userId(), m.displayName(), m.email(), m.role(),
+                    m.active() ? "ACTIVE" : "REVOKED", m.createdAt());
         }
     }
 

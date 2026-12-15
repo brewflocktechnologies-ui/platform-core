@@ -48,9 +48,31 @@ public class TenantMembers {
         });
     }
 
-    public Page<Membership> list(Jwt token, UUID tenantId, int page, int size) {
-        return access.read(token, tenantId, Permissions.MEMBER_MANAGE, context -> new Page<>(
-                store.memberships(tenantId, size, (long) page * size), page, size, store.membershipCount(tenantId)));
+    /** A person as the platform knows them. */
+    public record Person(UUID id, String displayName, String email) {
+    }
+
+    /** A membership with who the member is. */
+    public record Listed(Membership membership, String displayName, String email) {
+    }
+
+    public Page<Listed> list(Jwt token, UUID tenantId, int page, int size) {
+        return access.read(token, tenantId, Permissions.MEMBER_MANAGE, context -> {
+            var memberships = store.memberships(tenantId, size, (long) page * size);
+            var people = store.people(memberships.stream().map(Membership::userId).toList());
+            return new Page<>(memberships.stream().map(m -> {
+                var person = people.get(m.userId());
+                return new Listed(m, person == null ? null : person.displayName(), person == null ? null : person.email());
+            }).toList(), page, size, store.membershipCount(tenantId));
+        });
+    }
+
+    /**
+     * Finds a user by their whole e-mail address so a manager can add them. Only for those who may add members;
+     * a partial address finds nothing, so the directory cannot be browsed.
+     */
+    public java.util.Optional<Person> lookup(Jwt token, UUID tenantId, String email) {
+        return access.read(token, tenantId, Permissions.MEMBER_MANAGE, context -> store.activeUserByEmail(email.strip()));
     }
 
     /** Adding a member again with the same role changes nothing; a revoked member is brought back. */
