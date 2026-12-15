@@ -32,7 +32,8 @@ public class Outbox {
                     'agentUserId', coalesce(CAST(:agent AS uuid), a.agent_user_id),
                     'assignmentId', coalesce(CAST(:assignment AS uuid), a.id),
                     'queueEntryId', CAST(:entry AS uuid), 'fromInboxId', CAST(:from AS uuid),
-                    'messageId', CAST(:message AS uuid), 'seq', CAST(:seq AS bigint)))
+                    'messageId', CAST(:message AS uuid), 'seq', CAST(:seq AS bigint),
+                    'kind', CAST(:kind AS text), 'by', CAST(:by AS text)))
             FROM platform.chat_conversation c
             CROSS JOIN (SELECT gen_random_uuid() AS id) e
             LEFT JOIN platform.chat_assignment a ON a.tenant_id = c.tenant_id AND a.conversation_id = c.id
@@ -48,7 +49,15 @@ public class Outbox {
 
     /** {@code queueEntryId}, {@code messageId} and {@code seq} are null where the event has none. */
     public void add(UUID tenantId, UUID conversationId, String type, UUID queueEntryId, UUID messageId, Long seq) {
-        insert(tenantId, conversationId, type, queueEntryId, messageId, seq, null, null, null);
+        insert(tenantId, conversationId, type, queueEntryId, messageId, seq, null, null, null, null, null);
+    }
+
+    /**
+     * A cursor that moved forward: {@code kind} is read or delivered, {@code by} is customer or agent (who moved
+     * it, so who is told) and {@code seq} the cursor's new value.
+     */
+    public void receipt(UUID tenantId, UUID conversationId, String kind, String by, long seq) {
+        insert(tenantId, conversationId, "receipt.updated", null, null, seq, null, null, null, kind, by);
     }
 
     /**
@@ -57,14 +66,16 @@ public class Outbox {
      */
     public void ended(UUID tenantId, UUID conversationId, String type, UUID queueEntryId, UUID agentUserId,
                       UUID assignmentId, UUID fromInboxId) {
-        insert(tenantId, conversationId, type, queueEntryId, null, null, agentUserId, assignmentId, fromInboxId);
+        insert(tenantId, conversationId, type, queueEntryId, null, null, agentUserId, assignmentId, fromInboxId, null,
+                null);
     }
 
     private void insert(UUID tenantId, UUID conversationId, String type, UUID queueEntryId, UUID messageId, Long seq,
-                        UUID agentUserId, UUID assignmentId, UUID fromInboxId) {
+                        UUID agentUserId, UUID assignmentId, UUID fromInboxId, String kind, String by) {
         jdbc.sql(INSERT).param("tenant", tenantId).param("conversation", conversationId).param("type", type)
                 .param("entry", queueEntryId).param("message", messageId).param("seq", seq)
-                .param("agent", agentUserId).param("assignment", assignmentId).param("from", fromInboxId).update();
+                .param("agent", agentUserId).param("assignment", assignmentId).param("from", fromInboxId)
+                .param("kind", kind).param("by", by).update();
     }
 
     /**

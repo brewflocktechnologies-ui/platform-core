@@ -15,11 +15,11 @@ public final class RealtimeRouting {
     private RealtimeRouting() {
     }
 
-    static String contactChannel(UUID tenantId, UUID contactId) {
+    public static String contactChannel(UUID tenantId, UUID contactId) {
         return "chat:tenant:" + tenantId + ":contact:" + contactId;
     }
 
-    static String agentChannel(UUID tenantId, UUID userId) {
+    public static String agentChannel(UUID tenantId, UUID userId) {
         return "chat:tenant:" + tenantId + ":agent:" + userId;
     }
 
@@ -36,6 +36,14 @@ public final class RealtimeRouting {
         UUID agent = id(data, "agentUserId");
         UUID inbox = id(data, "inboxId");
         UUID from = id(data, "fromInboxId");
+
+        // A receipt goes to the other side of whoever moved the cursor, and to nobody else
+        if (type.equals("receipt.updated")) {
+            boolean byCustomer = data.path("by").asString().equals("customer");
+            String channel = byCustomer ? (agent == null ? null : agentChannel(tenant, agent))
+                    : (contact == null ? null : contactChannel(tenant, contact));
+            return channel == null ? List.of() : List.of(new Publication(channel, payload(event, type)));
+        }
 
         String toCustomer = switch (type) {
             case "message.created" -> "message.created";
@@ -75,7 +83,9 @@ public final class RealtimeRouting {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("eventId", event.path("eventId").asString());
         payload.put("type", type);
-        for (String field : new String[] {"conversationId", "seq", "messageId", "inboxId", "assignmentId"}) {
+        var fields = type.equals("receipt.updated") ? new String[] {"conversationId", "seq", "kind"}
+                : new String[] {"conversationId", "seq", "messageId", "inboxId", "assignmentId"};
+        for (String field : fields) {
             JsonNode value = data.path(field);
             if (value.isString()) {
                 payload.put(field, value.asString());

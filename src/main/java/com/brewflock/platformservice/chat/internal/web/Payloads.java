@@ -60,6 +60,12 @@ final class Payloads {
     record NewReadCursor(@NotNull @Min(0) Long lastReadSeq) {
     }
 
+    record NewDeliveredCursor(@NotNull @Min(0) Long lastDeliveredSeq) {
+    }
+
+    record TypingSignal(@NotNull Boolean typing) {
+    }
+
     record AgentStatus(@NotNull @Pattern(regexp = "AVAILABLE|BUSY|AWAY|BREAK|OFFLINE") String status) {
     }
 

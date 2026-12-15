@@ -82,7 +82,7 @@ WidgetSite   {id, workspaceId, inboxId, name, publicKey, allowedOrigins[], allow
 Agent        {userId, status, maxConcurrent, activeCount, reservedCount, connected, inboxIds[]}
 Conversation {id, workspaceId, inboxId, lifecycle: OPEN|CLOSED, handlingState: UNASSIGNED|QUEUED|OFFERED|HUMAN_ACTIVE,
               subject, lastMessageSeq, lastMessageAt, createdAt, closedAt,
-              closeReason: CUSTOMER_CLOSED|AGENT_CLOSED|SUPERVISOR_CLOSED, myLastReadSeq, version}
+              closeReason: CUSTOMER_CLOSED|AGENT_CLOSED|SUPERVISOR_CLOSED, myLastReadSeq, peerLastReadSeq, peerLastDeliveredSeq (the other side's cursors, 0 when none; a customer sees the highest of the agents'), version}
               staff responses add: customer {contactId, displayName}, assignedAgentUserId
 Message      {id, conversationId, seq, senderType: CUSTOMER|AGENT, participantId, clientMessageId, body, createdAt}
 MessagePage  {items: Message[] (always ascending seq), lastMessageSeq, hasMore}
@@ -111,6 +111,8 @@ ones just before n; both is 400. `hasMore` is true when more exist in the direct
 | `GET /conversations/{id}/messages?beforeSeq\|afterSeq&limit` | | 200 MessagePage | |
 | `POST /conversations/{id}/messages` | `{clientMessageId, body}` | 201 Message; 200 on replay | per (conversation, sender, clientMessageId); replay wins over CLOSED |
 | `PUT /conversations/{id}/read-cursor` | `{lastReadSeq}` (>= 0) | 200 ReadCursor | monotonic: a lower value returns the stored one |
+| `PUT /conversations/{id}/delivered-cursor` | `{lastDeliveredSeq}` (>= 0) | 200 `{conversationId, lastDeliveredSeq}` | like read-cursor; a read also raises delivered |
+| `POST /conversations/{id}/typing` | `{typing}` | 204 | no write, no event; published to the assigned agent's channel only, best effort; closed or unassigned: 204, nothing sent |
 | `POST /conversations/{id}/close` | none | 200 Conversation | closing a closed one returns it unchanged |
 | `POST /realtime/token` | none | 200 `{token, expiresAt, channels[], endpoint}` | |
 
@@ -157,6 +159,8 @@ Workspace (prefix `/workspaces/{workspaceId}`):
 | `GET /conversations/{id}/messages` | current or former assignee, or supervise | | 200 MessagePage | others 404 |
 | `POST /conversations/{id}/messages` | ACTIVE assignee | `{clientMessageId, body}` | 201 / 200 Message | supervisors do not post |
 | `PUT /conversations/{id}/read-cursor` | current or former assignee | `{lastReadSeq}` | 200 ReadCursor | |
+| `PUT /conversations/{id}/delivered-cursor` | current or former assignee | `{lastDeliveredSeq}` | 200 `{conversationId, lastDeliveredSeq}` | like read-cursor |
+| `POST /conversations/{id}/typing` | ACTIVE assignee | `{typing}` | 204 | no write, no event; to the contact channel only, best effort; closed: 204, nothing sent |
 | `POST /conversations/{id}/close` | ACTIVE assignee or supervise | none | 200 Conversation | closed: unchanged |
 | `POST /conversations/{id}/transfer` | ACTIVE assignee or supervise | `{toInboxId}` | 200 Conversation, QUEUED | releases once; a former assignee repeating gets 403 |
 
@@ -202,6 +206,9 @@ and memberships are created with the existing platform APIs.
 | assignment.released | - | assignment.released | - |
 | conversation.transferred | conversation.updated | conversation.transferred (old assignee) | queue.changed (both) |
 | conversation.closed | conversation.updated | conversation.closed | queue.changed |
+| receipt.updated (kind `read`/`delivered`, `seq`) | when an agent moved the cursor: receipt.updated | when the customer moved it: receipt.updated | - |
+
+`receipt.updated` publication: `{eventId, type, conversationId, seq, kind}` (kind `read` or `delivered`); its event `data` also has `kind` and `by` (`customer`/`agent`, who moved the cursor). Typing is not an event: `{eventId, type:"typing", conversationId, typing}` is published straight to the peer channel, never stored, never on NATS.
 
 Client rule, mandatory: dedupe by `eventId`; on connect and on every reconnect first refetch state over REST
 (conversations or offers), then messages `afterSeq=<last seen>`; a gap in `seq` is repaired the same way.
@@ -220,7 +227,7 @@ left alone.) `Nats-Msg-Id` = `eventId`. Consumer: durable pull `chat-realtime`, 
 max deliver 10.
 
 Subjects `chat.v1.<type>` with type: `conversation.created`, `conversation.transferred`, `conversation.closed`,
-`message.created`, `queue.entry.created`, `assignment.offered|accepted|declined|expired|released|revoked`.
+`message.created`, `receipt.updated`, `queue.entry.created`, `assignment.offered|accepted|declined|expired|released|revoked`.
 
 ```json
 {"eventId":"uuid","eventType":"message.created","eventVersion":1,"tenantId":"uuid","workspaceId":"uuid",
