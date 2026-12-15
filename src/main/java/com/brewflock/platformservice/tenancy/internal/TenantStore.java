@@ -51,6 +51,56 @@ class TenantStore {
         return value == null ? null : value.toInstant();
     }
 
+    private static final String REGISTRY_FILTER = "WHERE (CAST(:status AS text) IS NULL OR t.status = CAST(:status AS text)) "
+            + "AND (CAST(:like AS text) IS NULL OR t.name ILIKE :like ESCAPE '\\' OR t.tenant_key ILIKE :like ESCAPE '\\') ";
+
+    /** Needs the platform-admin setting (TenantTransaction.forPlatformAdmin): reads across tenants. */
+    List<TenantRegistry.TenantSummary> summaries(String like, String status, int limit, long offset) {
+        return jdbc.sql("SELECT t.id, t.tenant_key, t.name, t.status, t.created_at, "
+                        + "(SELECT count(*) FROM platform.tenant_membership m WHERE m.tenant_id = t.id AND m.status = 'ACTIVE') AS members, "
+                        + "(SELECT p.code FROM platform.subscription s JOIN platform.plan p ON p.id = s.plan_id "
+                        + "  WHERE s.tenant_id = t.id AND s.status IN ('TRIAL', 'ACTIVE', 'PAST_DUE') "
+                        + "  ORDER BY s.starts_at DESC LIMIT 1) AS plan "
+                        + "FROM platform.tenant t " + REGISTRY_FILTER + "ORDER BY t.created_at DESC, t.id LIMIT :limit OFFSET :offset")
+                .param("like", like).param("status", status).param("limit", limit).param("offset", offset)
+                .query((rs, i) -> new TenantRegistry.TenantSummary(rs.getObject("id", UUID.class), rs.getString("tenant_key"),
+                        rs.getString("name"), TenantStatus.valueOf(rs.getString("status")),
+                        instant(rs.getTimestamp("created_at")), rs.getLong("members"), rs.getString("plan")))
+                .list();
+    }
+
+    long summaryCount(String like, String status) {
+        return jdbc.sql("SELECT count(*) FROM platform.tenant t " + REGISTRY_FILTER)
+                .param("like", like).param("status", status).query(Long.class).single();
+    }
+
+    List<TenantRegistry.MemberDetail> memberDetails(UUID tenantId, int limit, long offset) {
+        return jdbc.sql("SELECT m.id, m.user_id, u.display_name, u.email, m.role_code, m.status, m.created_at "
+                        + "FROM platform.tenant_membership m JOIN platform.platform_user u ON u.id = m.user_id "
+                        + "WHERE m.tenant_id = :tenant ORDER BY m.created_at, m.id LIMIT :limit OFFSET :offset")
+                .param("tenant", tenantId).param("limit", limit).param("offset", offset)
+                .query((rs, i) -> new TenantRegistry.MemberDetail(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
+                        rs.getString("display_name"), rs.getString("email"), MemberRole.fromCode(rs.getString("role_code")),
+                        MembershipStatus.valueOf(rs.getString("status")), instant(rs.getTimestamp("created_at"))))
+                .list();
+    }
+
+    List<TenantRegistry.AuditEntry> audit(UUID tenantId, int limit, long offset) {
+        return jdbc.sql("SELECT id, actor_user_id, action, resource_type, resource_id, created_at "
+                        + "FROM platform.tenant_audit_event WHERE tenant_id = :tenant "
+                        + "ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset")
+                .param("tenant", tenantId).param("limit", limit).param("offset", offset)
+                .query((rs, i) -> new TenantRegistry.AuditEntry(rs.getObject("id", UUID.class), rs.getObject("actor_user_id", UUID.class),
+                        rs.getString("action"), rs.getString("resource_type"), rs.getObject("resource_id", UUID.class),
+                        instant(rs.getTimestamp("created_at"))))
+                .list();
+    }
+
+    long auditCount(UUID tenantId) {
+        return jdbc.sql("SELECT count(*) FROM platform.tenant_audit_event WHERE tenant_id = :tenant")
+                .param("tenant", tenantId).query(Long.class).single();
+    }
+
     Optional<Tenant> tenant(UUID id) {
         return jdbc.sql(TENANT + "WHERE id = :id").param("id", id).query(TENANT_ROW).optional();
     }

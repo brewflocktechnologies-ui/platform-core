@@ -66,6 +66,48 @@ public class TenantRegistry {
         return result;
     }
 
+    /** One row of the registry: the tenant with its active members and current plan code (null if none). */
+    public record TenantSummary(UUID id, String tenantKey, String name, TenantStatus status, java.time.Instant createdAt,
+                                long activeMembers, String plan) {
+    }
+
+    /** A member with who they are. */
+    public record MemberDetail(UUID id, UUID userId, String displayName, String email, MemberRole role,
+                               com.brewflock.platformservice.tenancy.internal.domain.MembershipStatus status,
+                               java.time.Instant createdAt) {
+    }
+
+    /** One entry of a tenant's audit trail. Ids and codes only: the stored details are not returned. */
+    public record AuditEntry(UUID id, UUID actorUserId, String action, String resourceType, UUID resourceId,
+                             java.time.Instant createdAt) {
+    }
+
+    /** Every tenant, newest first; {@code query} matches name or key anywhere, {@code status} is exact or null. */
+    public TenantMembers.Page<TenantSummary> list(String query, TenantStatus status, int page, int size) {
+        String like = query == null || query.isBlank() ? null
+                : "%" + query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String code = status == null ? null : status.name();
+        return transaction.forPlatformAdmin(() -> new TenantMembers.Page<>(
+                store.summaries(like, code, size, (long) page * size), page, size, store.summaryCount(like, code)));
+    }
+
+    /** Members of any tenant with name and e-mail, for a platform administrator who is not one of them. */
+    public TenantMembers.Page<MemberDetail> members(UUID tenantId, int page, int size) {
+        return transaction.forTenant(tenantId, () -> {
+            require(tenantId);
+            return new TenantMembers.Page<>(store.memberDetails(tenantId, size, (long) page * size), page, size,
+                    store.membershipCount(tenantId));
+        });
+    }
+
+    public TenantMembers.Page<AuditEntry> audit(UUID tenantId, int page, int size) {
+        return transaction.forTenant(tenantId, () -> {
+            require(tenantId);
+            return new TenantMembers.Page<>(store.audit(tenantId, size, (long) page * size), page, size,
+                    store.auditCount(tenantId));
+        });
+    }
+
     public Tenant get(UUID id) {
         return transaction.forTenant(id, () -> require(id));
     }

@@ -1,12 +1,16 @@
 package com.brewflock.platformservice.tenancy.internal.web;
 
 import com.brewflock.platformservice.identity.IdentityFacade;
+import com.brewflock.platformservice.tenancy.internal.TenantMembers;
 import com.brewflock.platformservice.tenancy.internal.TenantRegistry;
+import com.brewflock.platformservice.tenancy.internal.domain.TenantStatus;
 import com.brewflock.platformservice.tenancy.internal.web.Responses.TenantResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -21,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -63,6 +68,41 @@ class TenantAdminController {
         return result.created()
                 ? ResponseEntity.created(URI.create("/api/v1/tenants/" + body.id())).body(body)
                 : ResponseEntity.ok(body);
+    }
+
+    @Operation(summary = "The tenant registry: every tenant, newest first")
+    @ApiResponse(responseCode = "200", description = "items: id, tenantKey, name, status, createdAt, activeMembers, plan; page, size, total")
+    @ApiResponse(responseCode = "400", description = "Invalid page, size or status")
+    @GetMapping
+    TenantMembers.Page<TenantRegistry.TenantSummary> list(@AuthenticationPrincipal Jwt token,
+                                                          @RequestParam(required = false) @Size(max = 100) String q,
+                                                          @RequestParam(required = false) TenantStatus status,
+                                                          @RequestParam(defaultValue = "0") @Min(0) int page,
+                                                          @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        identity.resolve(token);
+        return registry.list(q, status, page, size);
+    }
+
+    @Operation(summary = "Members of a tenant with name and e-mail")
+    @ApiResponse(responseCode = "200", description = "items, page, size, total")
+    @ApiResponse(responseCode = "404", description = "No such tenant")
+    @GetMapping("/{tenantId}/memberships")
+    TenantMembers.Page<TenantRegistry.MemberDetail> members(@AuthenticationPrincipal Jwt token, @PathVariable UUID tenantId,
+                                                            @RequestParam(defaultValue = "0") @Min(0) int page,
+                                                            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        identity.resolve(token);
+        return registry.members(tenantId, page, size);
+    }
+
+    @Operation(summary = "The audit trail of a tenant, newest first")
+    @ApiResponse(responseCode = "200", description = "items, page, size, total")
+    @ApiResponse(responseCode = "404", description = "No such tenant")
+    @GetMapping("/{tenantId}/audit")
+    TenantMembers.Page<TenantRegistry.AuditEntry> audit(@AuthenticationPrincipal Jwt token, @PathVariable UUID tenantId,
+                                                        @RequestParam(defaultValue = "0") @Min(0) int page,
+                                                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        identity.resolve(token);
+        return registry.audit(tenantId, page, size);
     }
 
     @Operation(summary = "Look up a tenant")

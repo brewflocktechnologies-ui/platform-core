@@ -1,0 +1,19 @@
+meta {
+  name: 32 A one-letter user search is refused (400)
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/api/v1/platform/users?q=a
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 400
+}
