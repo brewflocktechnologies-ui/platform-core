@@ -101,6 +101,25 @@ class TenantStore {
                 .param("tenant", tenantId).query(Long.class).single();
     }
 
+    java.util.Map<UUID, TenantMembers.Person> people(java.util.Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        var found = new java.util.HashMap<UUID, TenantMembers.Person>();
+        jdbc.sql("SELECT id, display_name, email FROM platform.platform_user WHERE id IN (:ids)").param("ids", ids)
+                .query((rs, i) -> new TenantMembers.Person(rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("email")))
+                .list().forEach(p -> found.put(p.id(), p));
+        return found;
+    }
+
+    /** One active user by their whole e-mail address, ignoring case; never a partial match. */
+    Optional<TenantMembers.Person> activeUserByEmail(String email) {
+        return jdbc.sql("SELECT id, display_name, email FROM platform.platform_user "
+                        + "WHERE status = 'ACTIVE' AND lower(email) = lower(:email)").param("email", email)
+                .query((rs, i) -> new TenantMembers.Person(rs.getObject("id", UUID.class), rs.getString("display_name"), rs.getString("email")))
+                .optional();
+    }
+
     Optional<Tenant> tenant(UUID id) {
         return jdbc.sql(TENANT + "WHERE id = :id").param("id", id).query(TENANT_ROW).optional();
     }
