@@ -20,5 +20,5 @@ auth:bearer {
 
 assert {
   res.status: eq 200
-  res.body.attributes.data-brand: eq Bruno
+  res.body.attributes["data-brand"]: eq Bruno
 }
