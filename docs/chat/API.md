@@ -138,7 +138,7 @@ Tenant-wide (no workspace in the path):
 | Method and path | Request | Success | Notes |
 |---|---|---|---|
 | `GET /agents/me` | | 200 Agent | |
-| `PUT /agents/me/status` | `{status: AVAILABLE\|BUSY\|AWAY\|BREAK\|OFFLINE}` | 200 Agent | only AVAILABLE gets offers or may claim |
+| `PUT /agents/me/status` | `{status: AVAILABLE\|BUSY\|AWAY\|BREAK\|OFFLINE}` | 200 Agent | only AVAILABLE gets offers or may claim. An agent who lets two offers in a row run out (within 10 minutes) is set AWAY |
 | `PUT /agents/me/sessions/{clientSessionId}` | none | 200 `{clientSessionId, leaseExpiresAt}` | heartbeat, every 15 s; lease 45 s; one per tab |
 | `DELETE /agents/me/sessions/{clientSessionId}` | | 204 | marks DISCONNECTED; also 204 if unknown |
 | `GET /agents/me/offers` | | 200 Assignment list, status OFFERED | only workspaces where the caller still has `chat.agent` |
@@ -164,7 +164,7 @@ Workspace (prefix `/workspaces/{workspaceId}`):
 | `POST /conversations/{id}/close` | ACTIVE assignee or supervise | none | 200 Conversation | closed: unchanged |
 | `POST /conversations/{id}/transfer` | ACTIVE assignee or supervise | `{toInboxId}` | 200 Conversation, QUEUED | releases once; a former assignee repeating gets 403 |
 
-`POST /agents/me/realtime/token` is 404 for a caller who is not enrolled. Disabling an inbox membership that does
+`POST /agents/me/realtime/token` is 404 for a caller who is neither an enrolled agent nor a supervisor of a workspace with an inbox. A supervisor also gets the channel of every inbox in the workspaces they supervise (`queue.changed` only). Disabling an inbox membership that does
 not exist is `404 CHAT_NOT_FOUND` and has no effect. An assignment of another agent is `404`. Transfer and close work when the assignee is offline (supervisor).
 
 ## 5. Admin setup (prefix `/workspaces/{workspaceId}`)
@@ -212,7 +212,7 @@ and memberships are created with the existing platform APIs.
 
 Client rule, mandatory: dedupe by `eventId`; on connect and on every reconnect first refetch state over REST
 (conversations or offers), then messages `afterSeq=<last seen>`; a gap in `seq` is repaired the same way.
-Delivery is best effort; REST is the truth. A notification is given up after 10 deliveries.
+Delivery is best effort; REST is the truth. A notification is given up after 40 deliveries (about 20 minutes) and counted in `chat.realtime.dropped`.
 
 Revocation: session revoke disconnects the contact's sockets, and removing an agent from an inbox disconnects that
 agent (code 4000, the client may reconnect with a new token; a 401/403 from the token route means stop). Setting a
@@ -232,7 +232,7 @@ Subjects `chat.v1.<type>` with type: `conversation.created`, `conversation.trans
 ```json
 {"eventId":"uuid","eventType":"message.created","eventVersion":1,"tenantId":"uuid","workspaceId":"uuid",
  "aggregate":{"type":"conversation","id":"uuid","version":7},"occurredAt":"2026-12-15T10:00:00Z",
- "correlationId":null,
+ "correlationId":"0af76519-16cd-43dd-8448-eb211c80319c",
  "data":{"conversationId":"uuid","inboxId":"uuid","contactId":"uuid","agentUserId":"uuid|null",
          "assignmentId":"uuid|null","queueEntryId":"uuid|null","fromInboxId":"uuid|null",
          "messageId":"uuid|null","seq":"number|null"}}

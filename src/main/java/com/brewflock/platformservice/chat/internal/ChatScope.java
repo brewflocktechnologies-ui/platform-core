@@ -110,6 +110,11 @@ public class ChatScope {
         return authorization.insideWorkspace(userId, tenantId, workspaceId).contains(Permissions.CHAT_AGENT);
     }
 
+    /** Whether this user supervises the workspace's chats now. In the tenant's transaction. */
+    public boolean supervises(UUID tenantId, UUID userId, UUID workspaceId) {
+        return authorization.insideWorkspace(userId, tenantId, workspaceId).contains(Permissions.CHAT_SUPERVISE);
+    }
+
     /** Whether the tenant is active and has chat, for workers. In the tenant's transaction. */
     public boolean chatAvailable(UUID tenantId) {
         return tenantWork.active() && capabilities.allows(tenantId, Capability.HUMAN_CHAT);

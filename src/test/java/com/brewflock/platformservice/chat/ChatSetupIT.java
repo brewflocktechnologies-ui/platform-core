@@ -84,7 +84,7 @@ class ChatSetupIT extends ChatIT {
         assertThat(changed.status()).isEqualTo(200);
         assertThat(changed.text()).contains("\"name\":\"Renamed\"", "http://localhost:3000", "https://[::1]:8443",
                 "\"allowAnonymous\":true", "\"enabled\":true", widgetKey);
-        assertThat(widgetKey).startsWith(tenant + ".").hasSize(tenant.length() + 44);
+        assertThat(widgetKey).matches(tenant + "\\.[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}");
         assertThat(staff("GET", chat(workspace, "/widget-sites"), owner, null).items()).hasSize(1);
 
         Reply inactive = staff("PATCH", chat(workspace, "/inboxes/" + inbox), owner, "{\"status\":\"INACTIVE\"}");

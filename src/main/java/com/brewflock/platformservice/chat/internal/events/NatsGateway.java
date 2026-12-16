@@ -32,6 +32,8 @@ public class NatsGateway {
     public static final String STREAM = "CHAT_EVENTS_V1";
     public static final String SUBJECTS = "chat.v1.>";
     public static final String CONSUMER = "chat-realtime";
+    // With the retry delay capped at 30 s, about twenty minutes of Centrifugo outage
+    static final int MAX_DELIVERIES = 40;
 
     private static final Logger LOG = LoggerFactory.getLogger(NatsGateway.class);
     private static final int STREAM_NOT_FOUND = 10059;
@@ -146,23 +148,34 @@ public class NatsGateway {
     private ConsumerContext declare() throws IOException, JetStreamApiException {
         JetStreamManagement management = connection.jetStreamManagement();
         try {
-            var subjects = management.getStreamInfo(STREAM).getConfiguration().getSubjects();
+            var existing = management.getStreamInfo(STREAM).getConfiguration();
+            var subjects = existing.getSubjects();
             if (!subjects.contains(SUBJECTS)) {
                 LOG.error("NATS stream {} has subjects {}, not {}: chat events are not published", STREAM,
                         subjects, SUBJECTS);
                 return null;
             }
+            // Changed limits reach a stream that already exists
+            try {
+                management.updateStream(limited(StreamConfiguration.builder(existing)));
+            } catch (JetStreamApiException refused) {
+                // The stream still works with its old limits: publishing must not stop over them
+                LOG.warn("The limits of the NATS stream {} could not be changed: {}", STREAM, refused.getMessage());
+            }
         } catch (JetStreamApiException e) {
             if (e.getApiErrorCode() != STREAM_NOT_FOUND) {
                 throw e;
             }
-            management.addStream(StreamConfiguration.builder().name(STREAM).subjects(SUBJECTS)
-                    .maxAge(Duration.ofDays(7)).maxBytes(512L * 1024 * 1024)
-                    .duplicateWindow(Duration.ofMinutes(2)).build());
+            management.addStream(limited(StreamConfiguration.builder().name(STREAM).subjects(SUBJECTS)));
         }
         management.addOrUpdateConsumer(STREAM, ConsumerConfiguration.builder().durable(CONSUMER)
-                .ackPolicy(AckPolicy.Explicit).ackWait(Duration.ofSeconds(30)).maxDeliver(10).build());
+                .ackPolicy(AckPolicy.Explicit).ackWait(Duration.ofSeconds(30)).maxDeliver(MAX_DELIVERIES).build());
         return connection.getStreamContext(STREAM).getConsumerContext(CONSUMER);
+    }
+
+    private static StreamConfiguration limited(StreamConfiguration.Builder stream) {
+        return stream.maxAge(Duration.ofDays(7)).maxBytes(512L * 1024 * 1024)
+                .duplicateWindow(Duration.ofMinutes(2)).build();
     }
 
     @PreDestroy

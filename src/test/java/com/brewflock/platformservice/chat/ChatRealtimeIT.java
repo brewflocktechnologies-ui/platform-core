@@ -71,6 +71,15 @@ class ChatRealtimeIT extends ChatEventsIT {
     }
 
     @Test
+    void aSupervisorWhoIsNoAgentFollowsTheInboxesOfTheirWorkspaces() {
+        inbox(workspace(), "other");
+
+        Reply token = ok(agentToken(member(workspace, "ADMIN")));
+
+        assertThat(token.body().get("channels")).isEqualTo(List.of("chat:tenant:" + tenant + ":inbox:" + inbox));
+    }
+
+    @Test
     void eachClientGetsTheEventsOfItsOwnChannelsOnly() {
         Person agent = agent(1);
         String vera = visitor();

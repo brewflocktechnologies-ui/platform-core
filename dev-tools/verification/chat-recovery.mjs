@@ -118,6 +118,8 @@ async function scenario() {
     const after = async seq => (await api('GET', `${path}?afterSeq=${seq}`, visitor)).data.items.map(m => m.body);
     const unpublished = () => sql(`SELECT count(*) FROM platform.chat_outbox WHERE aggregate_id = '${id}' AND status <> 'PUBLISHED'`);
 
+    // The setup's own events must be out, or they sit in the outbox beside the one under test
+    await until(() => unpublished() === '0');
     console.log('== NATS down, then back');
     docker('stop', 'platform-nats');
     const during = await send('while NATS is down');

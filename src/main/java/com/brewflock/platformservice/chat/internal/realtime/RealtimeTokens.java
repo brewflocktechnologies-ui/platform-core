@@ -16,7 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -55,22 +56,38 @@ public class RealtimeTokens {
                 List.of(RealtimeRouting.contactChannel(visitor.tenantId(), visitor.contactId())));
     }
 
-    /** The agent's own channel, and those of the enabled inboxes of workspaces they may still handle. */
+    /**
+     * For an agent: their own channel and those of the enabled inboxes of workspaces they may still handle. For a
+     * supervisor, enrolled or not: every inbox of the workspaces they supervise.
+     */
     public RealtimeToken agent(Jwt jwt, UUID tenantId) {
         Agent agent = scope.agent(jwt, tenantId, userId -> {
-            jdbc.sql("SELECT user_id FROM platform.chat_agent WHERE tenant_id = :tenant AND user_id = :user")
-                    .param("tenant", tenantId).param("user", userId).query(UUID.class).optional()
-                    .orElseThrow(ChatError.NOT_FOUND::refuse);
-            var channels = new ArrayList<String>();
-            channels.add(RealtimeRouting.agentChannel(tenantId, userId));
-            jdbc.sql("SELECT inbox_id, workspace_id FROM platform.chat_agent_inbox WHERE tenant_id = :tenant "
-                            + "AND user_id = :user AND enabled ORDER BY inbox_id")
-                    .param("tenant", tenantId).param("user", userId)
+            boolean enrolled = jdbc.sql("SELECT user_id FROM platform.chat_agent WHERE tenant_id = :tenant "
+                            + "AND user_id = :user")
+                    .param("tenant", tenantId).param("user", userId).query(UUID.class).optional().isPresent();
+            var channels = new LinkedHashSet<String>();
+            if (enrolled) {
+                channels.add(RealtimeRouting.agentChannel(tenantId, userId));
+                jdbc.sql("SELECT inbox_id, workspace_id FROM platform.chat_agent_inbox WHERE tenant_id = :tenant "
+                                + "AND user_id = :user AND enabled ORDER BY inbox_id")
+                        .param("tenant", tenantId).param("user", userId)
+                        .query((rs, i) -> new Inbox(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)))
+                        .list().stream()
+                        .filter(inbox -> scope.handles(tenantId, userId, inbox.workspaceId()))
+                        .forEach(inbox -> channels.add(RealtimeRouting.inboxChannel(tenantId, inbox.id())));
+            }
+            var supervised = new HashMap<UUID, Boolean>();
+            jdbc.sql("SELECT id, workspace_id FROM platform.chat_inbox WHERE tenant_id = :tenant ORDER BY id")
+                    .param("tenant", tenantId)
                     .query((rs, i) -> new Inbox(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)))
                     .list().stream()
-                    .filter(inbox -> scope.handles(tenantId, userId, inbox.workspaceId()))
+                    .filter(inbox -> supervised.computeIfAbsent(inbox.workspaceId(),
+                            workspace -> scope.supervises(tenantId, userId, workspace)))
                     .forEach(inbox -> channels.add(RealtimeRouting.inboxChannel(tenantId, inbox.id())));
-            return new Agent(userId, channels);
+            if (channels.isEmpty()) {
+                throw ChatError.NOT_FOUND.refuse();
+            }
+            return new Agent(userId, List.copyOf(channels));
         });
         return token("user:" + agent.userId(), agent.channels());
     }

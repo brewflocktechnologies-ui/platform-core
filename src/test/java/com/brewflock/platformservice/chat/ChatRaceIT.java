@@ -91,6 +91,8 @@ class ChatRaceIT extends ChatAgentIT {
         String session = visitor();
         var outcomes = new HashMap<String, Integer>();
         for (int i = 0; i < ITERATIONS; i++) {
+            // An agent who lets two offers run out is set AWAY
+            status(agent, "AVAILABLE");
             String id = conversation(session);
             String offer = offered(id);
             admin.update("UPDATE platform.chat_assignment SET offer_expires_at = clock_timestamp() "
