@@ -127,6 +127,21 @@ class ChatAssignmentIT extends ChatAgentIT {
     }
 
     @Test
+    void anAgentWhoLetsTwoOffersRunOutIsAway() {
+        Person agent = agent(3);
+        String workforce = "SELECT workforce_status FROM platform.chat_agent WHERE tenant_id = ?::uuid "
+                + "AND user_id = ?::uuid";
+
+        for (String expected : List.of("AVAILABLE", "AWAY")) {
+            String offer = offered(conversation(visitor()));
+            admin.update("UPDATE platform.chat_assignment SET offer_expires_at = now() WHERE id = ?::uuid", offer);
+            expiry.tick();
+            assertThat(one(workforce, tenant, agent.userId())).isEqualTo(expected);
+        }
+        assertConsistent();
+    }
+
+    @Test
     void anAgentClaimsAWaitingEntry() {
         Person agent = agent(1);
         String id = conversation(visitor());

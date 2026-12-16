@@ -57,6 +57,7 @@ public class OfferExpiry {
         store.lockConversation(tenantId, offer.conversationId());
         var held = store.lockAssignment(tenantId, assignmentId);
         if (store.endOffer(tenantId, held, "EXPIRED", "offer_expires_at <= clock_timestamp()")) {
+            store.awayIfOffersGoUnanswered(tenantId, held.agentUserId());
             outbox.ended(tenantId, held.conversationId(), "assignment.expired", held.queueEntryId(),
                     held.agentUserId(), held.id(), null);
             outbox.due(tenantId, "DISPATCH", "OUTBOX");

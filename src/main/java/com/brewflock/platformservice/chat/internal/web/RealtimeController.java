@@ -31,7 +31,7 @@ class RealtimeController {
         return tokens.customer(session, origin);
     }
 
-    @Operation(summary = "A 5 minute connection token for the agent's own channel and inbox channels")
+    @Operation(summary = "A 5 minute connection token for an agent's or a supervisor's channels")
     @SecurityRequirement(name = "bearer")
     @PostMapping("/agents/me/realtime/token")
     RealtimeToken agent(@AuthenticationPrincipal Jwt token, @RequestHeader("X-Tenant-ID") UUID tenantId) {

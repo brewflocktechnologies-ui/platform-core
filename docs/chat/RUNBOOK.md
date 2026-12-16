@@ -87,7 +87,7 @@ subjects, the app logs it and publishes nothing: that is someone's data, decide 
 ## Centrifugo down
 
 Effect: messages persist; REST is complete; no live pushes. The consumer retries with growing delays and gives a
-notification up after 10 deliveries (a few minutes). Disconnects for revoked access are lost, but REST refuses at
+notification up after 40 deliveries (about 20 minutes; `chat.realtime.dropped`). Disconnects for revoked access are lost, but REST refuses at
 once and tokens last 5 minutes.
 
 1. `docker compose ps centrifugo`, `docker compose logs centrifugo`, `docker compose up -d centrifugo`.

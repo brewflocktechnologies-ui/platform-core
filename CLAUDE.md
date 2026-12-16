@@ -92,6 +92,8 @@ All of it is `chat.internal` (contract: `docs/openapi.yaml`). Customers use `/ap
 
 **Background loops** (`ChatWorkers`, one virtual thread each, every instance): dispatcher, offer expiry, presence sweeper, outbox relay, realtime consumer. They find work in `chat_pending_work` (a producer marks it due as the last statements of its transaction, `Outbox.due`) and are kept apart by row locks; nothing is kept in memory. A tick must end within 10 s: stopping does not interrupt. Tests switch them off and call `tick()`.
 
+An agent who lets two offers in a row run out within 10 minutes is set `AWAY` (`OfferExpiry`): a heartbeat only says the browser is open, not that anybody is there.
+
 **Events.** Every state change inserts into `chat_outbox` in its own transaction (ids only, never text). `OutboxRelay` claims rows with a 30 s lease, publishes to JetStream stream `CHAT_EVENTS_V1` (`chat.v1.<type>`, `Nats-Msg-Id` = event id) and marks them PUBLISHED on acknowledgement: at least once. A failure backs off up to 60 s; after 30 attempts the row is `DEAD` (ERROR log, `chat.outbox.dead`). While NATS is down nothing is claimed. `NatsGateway` declares the stream and the durable consumer `chat-realtime`, and leaves a stream of that name with other subjects alone.
 
 To publish `DEAD` events again, an operator runs this as a database administrator (the second statement marks the work due):
@@ -101,7 +103,7 @@ UPDATE platform.chat_outbox SET status = 'PENDING', attempts = 0, next_attempt_a
 UPDATE platform.chat_pending_work SET due_at = now() WHERE tenant_id = '<tenant>' AND kind = 'OUTBOX';
 ```
 
-**Realtime.** `RealtimeConsumer` maps each event to channels (`RealtimeRouting`) and sends it through Centrifugo's `/api/batch`; after 10 deliveries it is dropped and clients catch up over REST. `POST .../realtime/token` answers an HS256 token (5 min) whose `channels` claim subscribes the client server side: `chat:tenant:{t}:contact:{c}`, `...:agent:{user}`, `...:inbox:{inbox}`. Clients never subscribe themselves. Revoking a customer session and taking an agent out of an inbox disconnect the live connection (code 4000, so the client reconnects and asks for a new token, which checks access; best effort). The application starts and serves chat with NATS or Centrifugo down.
+**Realtime.** `RealtimeConsumer` maps each event to channels (`RealtimeRouting`) and sends it through Centrifugo's `/api/batch`; after 40 deliveries (about 20 minutes) it is dropped, counted in `chat.realtime.dropped`, and clients catch up over REST. A supervisor, enrolled as an agent or not, also gets every inbox channel of the workspaces they supervise (those push `queue.changed` only). `POST .../realtime/token` answers an HS256 token (5 min) whose `channels` claim subscribes the client server side: `chat:tenant:{t}:contact:{c}`, `...:agent:{user}`, `...:inbox:{inbox}`. Clients never subscribe themselves. Revoking a customer session and taking an agent out of an inbox disconnect the live connection (code 4000, so the client reconnects and asks for a new token, which checks access; best effort). The application starts and serves chat with NATS or Centrifugo down.
 
 ## Telemetry
 

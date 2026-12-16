@@ -2,6 +2,7 @@ package com.brewflock.platformservice.chat.internal.events;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -21,13 +22,15 @@ public class Outbox {
     // agentUserId and assignmentId are those given, else of the current offer or assignment. Ids only, never text
     private static final String INSERT = """
             INSERT INTO platform.chat_outbox
-                (tenant_id, event_id, aggregate_type, aggregate_id, aggregate_version, event_type, payload)
-            SELECT c.tenant_id, e.id, 'conversation', c.id, c.version, CAST(:type AS text), jsonb_build_object(
+                (tenant_id, event_id, aggregate_type, aggregate_id, aggregate_version, event_type, correlation_id,
+                 payload)
+            SELECT c.tenant_id, e.id, 'conversation', c.id, c.version, CAST(:type AS text),
+                CAST(:correlation AS uuid), jsonb_build_object(
                 'eventId', e.id, 'eventType', CAST(:type AS text), 'eventVersion', 1,
                 'tenantId', c.tenant_id, 'workspaceId', c.workspace_id,
                 'aggregate', jsonb_build_object('type', 'conversation', 'id', c.id, 'version', c.version),
                 'occurredAt', to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-                'correlationId', NULL,
+                'correlationId', CAST(:correlation AS uuid),
                 'data', jsonb_build_object('conversationId', c.id, 'inboxId', c.inbox_id, 'contactId', c.contact_id,
                     'agentUserId', coalesce(CAST(:agent AS uuid), a.agent_user_id),
                     'assignmentId', coalesce(CAST(:assignment AS uuid), a.id),
@@ -75,7 +78,13 @@ public class Outbox {
         jdbc.sql(INSERT).param("tenant", tenantId).param("conversation", conversationId).param("type", type)
                 .param("entry", queueEntryId).param("message", messageId).param("seq", seq)
                 .param("agent", agentUserId).param("assignment", assignmentId).param("from", fromInboxId)
-                .param("kind", kind).param("by", by).update();
+                .param("kind", kind).param("by", by).param("correlation", correlationId()).update();
+    }
+
+    // The request's trace id, which its log lines carry too: 32 hex digits, so it is a uuid. Null for a worker
+    static String correlationId() {
+        String trace = MDC.get("traceId");
+        return trace != null && trace.length() == 32 ? trace : null;
     }
 
     /**

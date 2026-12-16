@@ -2,6 +2,8 @@ package com.brewflock.platformservice.chat.internal.events;
 
 import com.brewflock.platformservice.chat.internal.realtime.Centrifugo;
 import com.brewflock.platformservice.chat.internal.realtime.RealtimeRouting;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.nats.client.ConsumerContext;
 import io.nats.client.FetchConsumeOptions;
 import io.nats.client.FetchConsumer;
@@ -17,8 +19,9 @@ import java.time.Duration;
 
 /**
  * Takes events from JetStream and tells the browsers, through Centrifugo. It needs no database: the events
- * carry the routing ids. An event is acknowledged only when Centrifugo took it; after ten deliveries it is
- * given up, and clients catch up over REST.
+ * carry the routing ids. An event is acknowledged only when Centrifugo took it; after
+ * {@link NatsGateway#MAX_DELIVERIES} deliveries (about twenty minutes) it is given up, counted in
+ * {@code chat.realtime.dropped}, and clients catch up over REST.
  */
 @Component
 public class RealtimeConsumer {
@@ -31,10 +34,15 @@ public class RealtimeConsumer {
     private final Centrifugo centrifugo;
     private final JsonMapper json;
 
-    RealtimeConsumer(NatsGateway nats, Centrifugo centrifugo, JsonMapper json) {
+    private final Counter exhausted;
+    private final Counter invalid;
+
+    RealtimeConsumer(NatsGateway nats, Centrifugo centrifugo, JsonMapper json, MeterRegistry meters) {
         this.nats = nats;
         this.centrifugo = centrifugo;
         this.json = json;
+        this.exhausted = meters.counter("chat.realtime.dropped", "reason", "exhausted");
+        this.invalid = meters.counter("chat.realtime.dropped", "reason", "invalid");
     }
 
     public void tick() {
@@ -64,7 +72,7 @@ public class RealtimeConsumer {
     }
 
     // False when Centrifugo did not answer: the rest of the batch is not worth trying
-    private boolean forward(Message message) {
+    boolean forward(Message message) {
         try {
             JsonNode event = json.readTree(message.getData());
             if (centrifugo.publish(event.path("eventId").asString(), RealtimeRouting.route(event))) {
@@ -76,6 +84,7 @@ public class RealtimeConsumer {
         } catch (JacksonException | IllegalArgumentException e) {
             LOG.error("A message on {} is no chat event: dropped", message.getSubject(), e);
             message.term();
+            invalid.increment();
             return true;
         } catch (RuntimeException e) {
             LOG.warn("Centrifugo did not take a chat event: {}", e.getMessage());
@@ -84,10 +93,13 @@ public class RealtimeConsumer {
         }
     }
 
-    private static void retry(Message message) {
+    private void retry(Message message) {
         long delivered = message.metaData().deliveredCount();
-        if (delivered >= 10) {
-            LOG.warn("A chat notification is given up after {} deliveries", delivered);
+        // The server does not send it again after this one, whatever the delay says
+        if (delivered >= NatsGateway.MAX_DELIVERIES) {
+            exhausted.increment();
+            LOG.warn("A chat notification is given up after {} deliveries: stream sequence {}", delivered,
+                    message.metaData().streamSequence());
         }
         message.nakWithDelay(Duration.ofSeconds(Math.min(1L << Math.min(delivered, 5), 30)));
     }

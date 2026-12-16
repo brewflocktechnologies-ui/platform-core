@@ -115,6 +115,20 @@ public class AssignmentStore {
                 .param("tenant", tenantId).param("user", userId).query(String.class).optional().orElse(null);
     }
 
+    /**
+     * Somebody who lets two offers in a row run out is not at their desk, whatever their browser still sends: they
+     * are set AWAY until they choose AVAILABLE again. Under the agent's lock, which ending the offer took.
+     */
+    void awayIfOffersGoUnanswered(UUID tenantId, UUID userId) {
+        jdbc.sql("UPDATE platform.chat_agent SET workforce_status = 'AWAY', version = version + 1 "
+                        + "WHERE tenant_id = :tenant AND user_id = :user AND workforce_status = 'AVAILABLE' "
+                        + "AND 2 = (SELECT count(*) FROM (SELECT status FROM platform.chat_assignment "
+                        + "WHERE tenant_id = :tenant AND agent_user_id = :user "
+                        + "AND offered_at > clock_timestamp() - interval '10 minutes' "
+                        + "ORDER BY offered_at DESC LIMIT 2) latest WHERE status = 'EXPIRED')")
+                .param("tenant", tenantId).param("user", userId).update();
+    }
+
     boolean connected(UUID tenantId, UUID userId) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM platform.chat_agent_session WHERE tenant_id = :tenant "
                         + "AND user_id = :user AND status = 'CONNECTED' AND lease_expires_at > clock_timestamp())")
