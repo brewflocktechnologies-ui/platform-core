@@ -6,11 +6,15 @@ import com.brewflock.platformservice.chat.internal.conversation.ConversationServ
 import com.brewflock.platformservice.chat.internal.conversation.MessageService;
 import com.brewflock.platformservice.chat.internal.conversation.MessageService.Message;
 import com.brewflock.platformservice.chat.internal.conversation.MessageService.MessagePage;
+import com.brewflock.platformservice.chat.internal.conversation.MessageService.DeliveredCursor;
+import com.brewflock.platformservice.chat.internal.conversation.Typing;
 import com.brewflock.platformservice.chat.internal.conversation.MessageService.ReadCursor;
 import com.brewflock.platformservice.chat.internal.web.Payloads.Bootstrap;
 import com.brewflock.platformservice.chat.internal.web.Payloads.Items;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewConversation;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewMessage;
+import com.brewflock.platformservice.chat.internal.web.Payloads.NewDeliveredCursor;
+import com.brewflock.platformservice.chat.internal.web.Payloads.TypingSignal;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewReadCursor;
 import com.brewflock.platformservice.chat.internal.widget.WidgetSessionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,9 +53,11 @@ class WidgetController {
     private final ConversationService conversations;
     private final MessageService messages;
     private final CloseAndTransfer lifecycle;
+    private final Typing typing;
 
     WidgetController(WidgetSessionService sessions, ConversationService conversations, MessageService messages,
-                     CloseAndTransfer lifecycle) {
+                     CloseAndTransfer lifecycle, Typing typing) {
+        this.typing = typing;
         this.sessions = sessions;
         this.conversations = conversations;
         this.messages = messages;
@@ -123,6 +129,22 @@ class WidgetController {
                     @RequestHeader(name = SESSION, required = false) String session,
                     @PathVariable UUID conversationId, @Valid @RequestBody NewReadCursor request) {
         return messages.read(session, origin, conversationId, request.lastReadSeq());
+    }
+
+    @PutMapping("/conversations/{conversationId}/delivered-cursor")
+    DeliveredCursor delivered(@RequestHeader(name = ORIGIN, required = false) String origin,
+                              @RequestHeader(name = SESSION, required = false) String session,
+                              @PathVariable UUID conversationId, @Valid @RequestBody NewDeliveredCursor request) {
+        return messages.delivered(session, origin, conversationId, request.lastDeliveredSeq());
+    }
+
+    @Operation(summary = "Tell the assigned agent the customer is (not) typing; nothing is stored")
+    @PostMapping("/conversations/{conversationId}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@RequestHeader(name = ORIGIN, required = false) String origin,
+                @RequestHeader(name = SESSION, required = false) String session,
+                @PathVariable UUID conversationId, @Valid @RequestBody TypingSignal request) {
+        typing.fromCustomer(session, origin, conversationId, request.typing());
     }
 
     @PostMapping("/conversations/{conversationId}/close")

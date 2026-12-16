@@ -579,6 +579,39 @@ paths:
         "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
         "404": { description: "CHAT_NOT_FOUND" }
         "422": { description: "CHAT_CURSOR_OUT_OF_RANGE" }
+  /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/delivered-cursor:
+    put:
+      summary: "Move the delivered cursor forward (current or former assignee); a read cursor move also raises it. Tells the customer (receipt.updated)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatNewDeliveredCursor" } } }
+      responses:
+        "200": { description: "The stored cursor", content: { application/json: { schema: { $ref: "#/components/schemas/ChatDeliveredCursor" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+        "422": { description: "CHAT_CURSOR_OUT_OF_RANGE" }
+  /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/typing:
+    post:
+      summary: "The assigned agent is (not) typing: told to the customer through realtime only. Nothing is stored; best effort"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatTypingSignal" } } }
+      responses:
+        "204": { description: "Accepted (also when the conversation is closed, or realtime could not deliver it)" }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_NOT_ASSIGNED, CHAT_FORBIDDEN or CHAT_NOT_ENABLED" }
+        "404": { description: "CHAT_NOT_FOUND" }
   /api/v1/chat/agents/me:
     get:
       summary: "The caller as an agent"
@@ -941,6 +974,41 @@ paths:
         "403": { description: "CHAT_NOT_ENABLED or CHAT_ORIGIN_NOT_ALLOWED" }
         "404": { description: "CHAT_WIDGET_NOT_AVAILABLE, or CHAT_NOT_FOUND: not this contact's" }
         "422": { description: "CHAT_CURSOR_OUT_OF_RANGE" }
+  /api/v1/chat/widget/conversations/{conversationId}/delivered-cursor:
+    put:
+      summary: "Move the delivered cursor forward; a read cursor move also raises it. Tells the assigned agent (receipt.updated)"
+      security: []
+      parameters:
+        - { name: Origin, in: header, required: true, description: "One of the widget site's allowedOrigins", schema: { type: string } }
+        - { name: X-Chat-Session, in: header, required: true, schema: { type: string } }
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatNewDeliveredCursor" } } }
+      responses:
+        "200": { description: "The stored cursor", content: { application/json: { schema: { $ref: "#/components/schemas/ChatDeliveredCursor" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "CHAT_SESSION_INVALID" }
+        "403": { description: "CHAT_NOT_ENABLED or CHAT_ORIGIN_NOT_ALLOWED" }
+        "404": { description: "CHAT_WIDGET_NOT_AVAILABLE, or CHAT_NOT_FOUND: not this contact's" }
+        "422": { description: "CHAT_CURSOR_OUT_OF_RANGE" }
+  /api/v1/chat/widget/conversations/{conversationId}/typing:
+    post:
+      summary: "The customer is (not) typing: told to the assigned agent through realtime only (nothing when unassigned). Nothing is stored; best effort"
+      security: []
+      parameters:
+        - { name: Origin, in: header, required: true, description: "One of the widget site's allowedOrigins", schema: { type: string } }
+        - { name: X-Chat-Session, in: header, required: true, schema: { type: string } }
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatTypingSignal" } } }
+      responses:
+        "204": { description: "Accepted (also when the conversation is closed, unassigned, or realtime could not deliver it)" }
+        "400": { description: "Invalid request" }
+        "401": { description: "CHAT_SESSION_INVALID" }
+        "403": { description: "CHAT_NOT_ENABLED or CHAT_ORIGIN_NOT_ALLOWED" }
+        "404": { description: "CHAT_WIDGET_NOT_AVAILABLE, or CHAT_NOT_FOUND: not this contact's" }
   /api/v1/chat/widget/conversations/{conversationId}/close:
     post:
       summary: "Close. Closing a closed one changes nothing"
@@ -985,8 +1053,11 @@ components:
     ChatNewConversation: { type: object, required: [clientMessageId, body], properties: { clientMessageId: { type: string, format: uuid }, body: { type: string, description: "1 to 8192 UTF-8 bytes of plain text, not blank" }, subject: { type: string, maxLength: 200 } } }
     ChatNewMessage: { type: object, required: [clientMessageId, body], properties: { clientMessageId: { type: string, format: uuid }, body: { type: string, description: "1 to 8192 UTF-8 bytes of plain text, not blank" } } }
     ChatNewReadCursor: { type: object, required: [lastReadSeq], properties: { lastReadSeq: { type: integer, format: int64, minimum: 0 } } }
-    ChatConversation: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, lifecycle: { type: string, enum: [OPEN, CLOSED] }, handlingState: { type: string, enum: [UNASSIGNED, QUEUED, OFFERED, HUMAN_ACTIVE] }, subject: { type: string }, lastMessageSeq: { type: integer, format: int64 }, lastMessageAt: { type: string, format: date-time }, createdAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time }, closeReason: { type: string, enum: [CUSTOMER_CLOSED, AGENT_CLOSED, SUPERVISOR_CLOSED] }, myLastReadSeq: { type: integer, format: int64 }, version: { type: integer, format: int64 } } }
-    ChatStaffConversation: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, lifecycle: { type: string, enum: [OPEN, CLOSED] }, handlingState: { type: string, enum: [UNASSIGNED, QUEUED, OFFERED, HUMAN_ACTIVE] }, subject: { type: string }, lastMessageSeq: { type: integer, format: int64 }, lastMessageAt: { type: string, format: date-time }, createdAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time }, closeReason: { type: string, enum: [CUSTOMER_CLOSED, AGENT_CLOSED, SUPERVISOR_CLOSED] }, myLastReadSeq: { type: integer, format: int64 }, version: { type: integer, format: int64 }, customer: { type: object, properties: { contactId: { type: string, format: uuid }, displayName: { type: string } } }, assignedAgentUserId: { type: string, format: uuid } } }
+    ChatNewDeliveredCursor: { type: object, required: [lastDeliveredSeq], properties: { lastDeliveredSeq: { type: integer, format: int64, minimum: 0 } } }
+    ChatDeliveredCursor: { type: object, properties: { conversationId: { type: string, format: uuid }, lastDeliveredSeq: { type: integer, format: int64 } } }
+    ChatTypingSignal: { type: object, required: [typing], properties: { typing: { type: boolean } } }
+    ChatConversation: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, lifecycle: { type: string, enum: [OPEN, CLOSED] }, handlingState: { type: string, enum: [UNASSIGNED, QUEUED, OFFERED, HUMAN_ACTIVE] }, subject: { type: string }, lastMessageSeq: { type: integer, format: int64 }, lastMessageAt: { type: string, format: date-time }, createdAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time }, closeReason: { type: string, enum: [CUSTOMER_CLOSED, AGENT_CLOSED, SUPERVISOR_CLOSED] }, myLastReadSeq: { type: integer, format: int64 }, peerLastReadSeq: { type: integer, format: int64, description: "The other side's read cursor (customer view: highest of the agents'); 0 when none" }, peerLastDeliveredSeq: { type: integer, format: int64, description: "The other side's delivered cursor; 0 when none" }, version: { type: integer, format: int64 } } }
+    ChatStaffConversation: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, lifecycle: { type: string, enum: [OPEN, CLOSED] }, handlingState: { type: string, enum: [UNASSIGNED, QUEUED, OFFERED, HUMAN_ACTIVE] }, subject: { type: string }, lastMessageSeq: { type: integer, format: int64 }, lastMessageAt: { type: string, format: date-time }, createdAt: { type: string, format: date-time }, closedAt: { type: string, format: date-time }, closeReason: { type: string, enum: [CUSTOMER_CLOSED, AGENT_CLOSED, SUPERVISOR_CLOSED] }, myLastReadSeq: { type: integer, format: int64 }, peerLastReadSeq: { type: integer, format: int64, description: "The other side's read cursor (customer view: highest of the agents'); 0 when none" }, peerLastDeliveredSeq: { type: integer, format: int64, description: "The other side's delivered cursor; 0 when none" }, version: { type: integer, format: int64 }, customer: { type: object, properties: { contactId: { type: string, format: uuid }, displayName: { type: string } } }, assignedAgentUserId: { type: string, format: uuid } } }
     ChatMessage: { type: object, properties: { id: { type: string, format: uuid }, conversationId: { type: string, format: uuid }, seq: { type: integer, format: int64 }, senderType: { type: string, enum: [CUSTOMER, AGENT] }, participantId: { type: string, format: uuid }, clientMessageId: { type: string, format: uuid }, body: { type: string }, createdAt: { type: string, format: date-time } } }
     ChatMessagePage: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ChatMessage" } }, lastMessageSeq: { type: integer, format: int64 }, hasMore: { type: boolean } } }
     ChatReadCursor: { type: object, properties: { conversationId: { type: string, format: uuid }, lastReadSeq: { type: integer, format: int64 } } }

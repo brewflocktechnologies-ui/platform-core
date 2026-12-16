@@ -42,6 +42,9 @@ public class MessageService {
     public record ReadCursor(UUID conversationId, long lastReadSeq) {
     }
 
+    public record DeliveredCursor(UUID conversationId, long lastDeliveredSeq) {
+    }
+
     private record Locked(String lifecycle, long lastMessageSeq) {
     }
 
@@ -101,6 +104,17 @@ public class MessageService {
                                   long lastReadSeq) {
         return scope.staff(token, tenantId, workspaceId, Set.of(Permissions.CHAT_AGENT),
                 staff -> read(Caller.of(staff), conversationId, lastReadSeq));
+    }
+
+    public DeliveredCursor delivered(String session, String origin, UUID conversationId, long lastDeliveredSeq) {
+        return scope.customer(session, origin,
+                visitor -> delivered(Caller.of(visitor), conversationId, lastDeliveredSeq));
+    }
+
+    public DeliveredCursor deliveredAsAgent(Jwt token, UUID tenantId, UUID workspaceId, UUID conversationId,
+                                            long lastDeliveredSeq) {
+        return scope.staff(token, tenantId, workspaceId, Set.of(Permissions.CHAT_AGENT),
+                staff -> delivered(Caller.of(staff), conversationId, lastDeliveredSeq));
     }
 
     // Authorised, then the conversation locked: seq has no gaps and no duplicates, and replays are seen
@@ -186,21 +200,53 @@ public class MessageService {
 
     // Never goes back. No conversation lock: the seq only grows
     private ReadCursor read(Caller caller, UUID conversationId, long lastReadSeq) {
+        return new ReadCursor(conversationId, move(caller, conversationId, lastReadSeq, true).read());
+    }
+
+    private DeliveredCursor delivered(Caller caller, UUID conversationId, long lastDeliveredSeq) {
+        return new DeliveredCursor(conversationId, move(caller, conversationId, lastDeliveredSeq, false).delivered());
+    }
+
+    private record Cursors(long read, long delivered) {
+    }
+
+    // A read counts as delivered. The cursor row is locked first so that "moved forward" is what this call
+    // did; a first call racing another for a new row may announce twice, which only repeats a receipt
+    private Cursors move(Caller caller, UUID conversationId, long seq, boolean read) {
         long last = conversations.require(caller, conversationId).lastMessageSeq();
         UUID participant = participant(caller, conversationId).orElseThrow(ChatError.NOT_FOUND::refuse);
-        if (lastReadSeq > last) {
+        if (seq > last) {
             throw ChatError.CURSOR_OUT_OF_RANGE.refuse();
         }
-        long stored = jdbc.sql("INSERT INTO platform.chat_read_cursor AS r "
-                        + "(tenant_id, workspace_id, conversation_id, participant_id, last_read_seq) "
-                        + "VALUES (:tenant, :workspace, :conversation, :participant, :seq) "
+        Cursors before = jdbc.sql("SELECT last_read_seq, last_delivered_seq FROM platform.chat_read_cursor "
+                        + "WHERE tenant_id = :tenant AND conversation_id = :conversation "
+                        + "AND participant_id = :participant FOR NO KEY UPDATE")
+                .param("tenant", caller.tenantId()).param("conversation", conversationId)
+                .param("participant", participant)
+                .query((rs, i) -> new Cursors(rs.getLong(1), rs.getLong(2))).optional().orElse(new Cursors(0, 0));
+        Cursors after = jdbc.sql("INSERT INTO platform.chat_read_cursor AS r "
+                        + "(tenant_id, workspace_id, conversation_id, participant_id, last_read_seq, "
+                        + "last_delivered_seq) "
+                        + "VALUES (:tenant, :workspace, :conversation, :participant, :read, :delivered) "
                         + "ON CONFLICT (tenant_id, conversation_id, participant_id) DO UPDATE "
                         + "SET last_read_seq = GREATEST(r.last_read_seq, excluded.last_read_seq), "
-                        + "last_read_at = now() RETURNING last_read_seq")
+                        + "last_delivered_seq = GREATEST(r.last_delivered_seq, excluded.last_delivered_seq, "
+                        + "r.last_read_seq, excluded.last_read_seq), "
+                        + "last_read_at = CASE WHEN :touch THEN now() ELSE r.last_read_at END "
+                        + "RETURNING last_read_seq, last_delivered_seq")
                 .param("tenant", caller.tenantId()).param("workspace", caller.workspaceId())
-                .param("conversation", conversationId).param("participant", participant).param("seq", lastReadSeq)
-                .query(Long.class).single();
-        return new ReadCursor(conversationId, stored);
+                .param("conversation", conversationId).param("participant", participant)
+                .param("read", read ? seq : 0L).param("delivered", seq).param("touch", read)
+                .query((rs, i) -> new Cursors(rs.getLong(1), rs.getLong(2))).single();
+        String by = caller.customer() ? "customer" : "agent";
+        if (read && after.read() > before.read()) {
+            outbox.receipt(caller.tenantId(), conversationId, "read", by, after.read());
+            outbox.due(caller.tenantId(), "OUTBOX");
+        } else if (!read && after.delivered() > before.delivered()) {
+            outbox.receipt(caller.tenantId(), conversationId, "delivered", by, after.delivered());
+            outbox.due(caller.tenantId(), "OUTBOX");
+        }
+        return after;
     }
 
     private Optional<UUID> participant(Caller caller, UUID conversationId) {

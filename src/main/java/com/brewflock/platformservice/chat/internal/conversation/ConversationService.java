@@ -32,7 +32,8 @@ public class ConversationService {
     /** What a customer sees. */
     public record Conversation(UUID id, UUID workspaceId, UUID inboxId, String lifecycle, String handlingState,
                                String subject, long lastMessageSeq, Instant lastMessageAt, Instant createdAt,
-                               Instant closedAt, String closeReason, Long myLastReadSeq, long version) {
+                               Instant closedAt, String closeReason, Long myLastReadSeq, long peerLastReadSeq,
+                               long peerLastDeliveredSeq, long version) {
     }
 
     public record Customer(UUID contactId, String displayName) {
@@ -41,12 +42,14 @@ public class ConversationService {
     /** What staff see: the same, with who is chatting and who has it. */
     public record StaffConversation(UUID id, UUID workspaceId, UUID inboxId, String lifecycle, String handlingState,
                                     String subject, long lastMessageSeq, Instant lastMessageAt, Instant createdAt,
-                                    Instant closedAt, String closeReason, Long myLastReadSeq, long version,
+                                    Instant closedAt, String closeReason, Long myLastReadSeq, long peerLastReadSeq,
+                                    long peerLastDeliveredSeq, long version,
                                     Customer customer, UUID assignedAgentUserId) {
 
         Conversation forCustomer() {
             return new Conversation(id, workspaceId, inboxId, lifecycle, handlingState, subject, lastMessageSeq,
-                    lastMessageAt, createdAt, closedAt, closeReason, myLastReadSeq, version);
+                    lastMessageAt, createdAt, closedAt, closeReason, myLastReadSeq, peerLastReadSeq,
+                    peerLastDeliveredSeq, version);
         }
     }
 
@@ -260,7 +263,10 @@ public class ConversationService {
                     + "FROM platform.chat_conversation b WHERE b.tenant_id = :tenant AND b.id = :before)");
             params.put("before", beforeId);
         }
-        return jdbc.sql("SELECT c.*, k.display_name, a.agent_user_id, r.last_read_seq "
+        // The other side's cursors: a customer sees the highest of the agents', staff see the customer's
+        params.put("peerType", caller.customer() ? "AGENT" : "CUSTOMER");
+        return jdbc.sql("SELECT c.*, k.display_name, a.agent_user_id, r.last_read_seq, "
+                        + "coalesce(peer.last_read, 0) peer_read, coalesce(peer.last_delivered, 0) peer_delivered "
                         + "FROM platform.chat_conversation c "
                         + "JOIN platform.chat_contact k ON k.tenant_id = c.tenant_id AND k.id = c.contact_id "
                         + "LEFT JOIN platform.chat_assignment a ON a.tenant_id = c.tenant_id "
@@ -268,7 +274,13 @@ public class ConversationService {
                         + "LEFT JOIN platform.chat_participant p ON p.tenant_id = c.tenant_id "
                         + "AND p.conversation_id = c.id AND p." + caller.column() + " = :me "
                         + "LEFT JOIN platform.chat_read_cursor r ON r.tenant_id = c.tenant_id "
-                        + "AND r.conversation_id = c.id AND r.participant_id = p.id"
+                        + "AND r.conversation_id = c.id AND r.participant_id = p.id "
+                        + "LEFT JOIN LATERAL (SELECT max(pr.last_read_seq) last_read, "
+                        + "max(pr.last_delivered_seq) last_delivered FROM platform.chat_participant pp "
+                        + "JOIN platform.chat_read_cursor pr ON pr.tenant_id = pp.tenant_id "
+                        + "AND pr.conversation_id = pp.conversation_id AND pr.participant_id = pp.id "
+                        + "WHERE pp.tenant_id = c.tenant_id AND pp.conversation_id = c.id "
+                        + "AND pp.participant_type = :peerType) peer ON true"
                         + where + " ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit")
                 .params(params).query((rs, i) -> conversation(rs)).list();
     }
@@ -278,7 +290,8 @@ public class ConversationService {
                 rs.getObject("inbox_id", UUID.class), rs.getString("lifecycle"), rs.getString("handling_state"),
                 rs.getString("subject"), rs.getLong("last_message_seq"), instant(rs, "last_message_at"),
                 instant(rs, "created_at"), instant(rs, "closed_at"), rs.getString("close_reason"),
-                rs.getObject("last_read_seq", Long.class), rs.getLong("version"),
+                rs.getObject("last_read_seq", Long.class), rs.getLong("peer_read"), rs.getLong("peer_delivered"),
+                rs.getLong("version"),
                 new Customer(rs.getObject("contact_id", UUID.class), rs.getString("display_name")),
                 rs.getObject("agent_user_id", UUID.class));
     }
