@@ -14,7 +14,7 @@
 
 ## ADR-001: one customer access path, for visitors and signed-in users
 
-- A widget site has a public key `<tenantId>.<random>`. It is configuration, not a credential.
+- A widget site has a public key `<tenantId>.<UUID v7>` (older keys: `<tenantId>.<256 random bits>`, still valid). It is configuration, not a credential. A session token is a credential and keeps 256 random bits.
 - Bootstrap sets `app.tenant_id` from the key's prefix and looks the key up under row-level security: a forged
   prefix finds nothing. No lookup happens without a tenant.
 - It issues an opaque session token `<tenantId>.<256 random bits>`; only its SHA-256 is stored. Expiring, revocable.

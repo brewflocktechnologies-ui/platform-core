@@ -120,7 +120,7 @@ A committed message is durable when the response arrives; it says nothing about 
 
 ### 3.1 Session
 
-- `widgetKey` = `<tenantId>.<43 base64url chars>`; configuration, not a secret.
+- `widgetKey` = `<tenantId>.<UUID v7>`; configuration, not a secret. Keys made before UUID v7 (`<tenantId>.<43 base64url chars>`) still work.
 - `sessionToken` = `<tenantId>.<43 base64url chars>` (256 random bits). Only its SHA-256 is stored. Lifetime
   `CHAT_SESSION_TTL` (24 h). No refresh endpoint.
 - With a valid Keycloak token the contact is the one of that platform user in the site's workspace
