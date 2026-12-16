@@ -499,6 +499,34 @@ paths:
         "401": { description: "No valid token" }
         "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
         "404": { description: "CHAT_NOT_FOUND" }
+  /api/v1/chat/workspaces/{workspaceId}/widget-sites/{siteId}/config:
+    get:
+      summary: "A widget site's saved settings (chat.configure); both null before the first save"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: siteId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Settings", content: { application/json: { schema: { $ref: "#/components/schemas/ChatSavedWidgetConfig" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
+    put:
+      summary: "Replace a widget site's settings (chat.configure)"
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: siteId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatNewWidgetConfig" } } }
+      responses:
+        "200": { description: "Settings", content: { application/json: { schema: { $ref: "#/components/schemas/ChatSavedWidgetConfig" } } } }
+        "400": { description: "Invalid request" }
+        "401": { description: "No valid token" }
+        "403": { description: "CHAT_FORBIDDEN, CHAT_NOT_ENABLED, or not an active member" }
+        "404": { description: "CHAT_NOT_FOUND" }
   /api/v1/chat/workspaces/{workspaceId}/conversations:
     get:
       summary: "All conversations of the workspace (chat.supervise), newest message first"
@@ -829,6 +857,17 @@ paths:
         "404": { description: "CHAT_NOT_FOUND" }
         "409": { description: "CHAT_CONVERSATION_CLOSED or CHAT_BUSY" }
         "422": { description: "CHAT_INBOX_NOT_AVAILABLE" }
+  /api/v1/chat/widget/config:
+    get:
+      summary: "A widget site's look and feel. Public: no session and no Origin check; cacheable for 60 s"
+      security: []
+      parameters:
+        - { name: key, in: query, required: false, description: "The widget key; without a valid one the answer is 404", schema: { type: string } }
+      responses:
+        "200": { description: "The data-* attributes, null when none are saved; Cache-Control public, max-age=60", content: { application/json: { schema: { $ref: "#/components/schemas/ChatWidgetConfig" } } } }
+        "400": { description: "Invalid request" }
+        "403": { description: "CHAT_NOT_ENABLED" }
+        "404": { description: "CHAT_WIDGET_NOT_AVAILABLE" }
   /api/v1/chat/widget/bootstrap:
     post:
       summary: "Start or renew a customer session. A Keycloak access token is optional"
@@ -1048,6 +1087,9 @@ components:
     ChatCreateSite: { type: object, required: [inboxId, name, allowedOrigins, allowAnonymous], properties: { inboxId: { type: string, format: uuid }, name: { type: string, minLength: 1, maxLength: 100 }, allowedOrigins: { type: array, minItems: 1, maxItems: 20, items: { type: string, description: "scheme://host[:port], lower case" } }, allowAnonymous: { type: boolean } } }
     ChatUpdateSite: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 100 }, allowedOrigins: { type: array, minItems: 1, maxItems: 20, items: { type: string, description: "scheme://host[:port], lower case" } }, allowAnonymous: { type: boolean }, enabled: { type: boolean } } }
     ChatWidgetSite: { type: object, properties: { id: { type: string, format: uuid }, workspaceId: { type: string, format: uuid }, inboxId: { type: string, format: uuid }, name: { type: string }, publicKey: { type: string }, allowedOrigins: { type: array, items: { type: string } }, allowAnonymous: { type: boolean }, enabled: { type: boolean } } }
+    ChatWidgetConfig: { type: object, properties: { attributes: { type: object, additionalProperties: { type: string }, nullable: true } } }
+    ChatSavedWidgetConfig: { type: object, properties: { attributes: { type: object, additionalProperties: { type: string }, nullable: true }, updatedAt: { type: string, format: date-time, nullable: true } } }
+    ChatNewWidgetConfig: { type: object, required: [attributes], properties: { attributes: { type: object, maxProperties: 150, description: "Names data-[a-z0-9-]{1,60}, not data-widget-key, data-api, data-system, data-mode or data-dir; values at most 2048 characters; at most 16 KiB as JSON", additionalProperties: { type: string, maxLength: 2048 } } } }
     ChatBootstrap: { type: object, required: [widgetKey], properties: { widgetKey: { type: string }, displayName: { type: string, maxLength: 80 } } }
     ChatSession: { type: object, properties: { sessionToken: { type: string }, expiresAt: { type: string, format: date-time }, contactId: { type: string, format: uuid }, authenticated: { type: boolean } } }
     ChatNewConversation: { type: object, required: [clientMessageId, body], properties: { clientMessageId: { type: string, format: uuid }, body: { type: string, description: "1 to 8192 UTF-8 bytes of plain text, not blank" }, subject: { type: string, maxLength: 200 } } }

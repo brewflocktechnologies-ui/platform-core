@@ -149,14 +149,19 @@ public class ChatScope {
 
     /** The checks on a widget site, in the contract's order. */
     public void requireUsable(UUID tenantId, Site site, String origin) {
+        requireAvailable(tenantId, site);
+        if (origin == null || !site.allowedOrigins().contains(origin)) {
+            throw ChatError.ORIGIN_NOT_ALLOWED.refuse();
+        }
+    }
+
+    /** {@link #requireUsable} without the origin, for what is not secret. */
+    public void requireAvailable(UUID tenantId, Site site) {
         if (!site.enabled() || !site.inboxActive() || !authorization.workspaceOpen(tenantId, site.workspaceId())
                 || !tenantWork.active()) {
             throw ChatError.WIDGET_NOT_AVAILABLE.refuse();
         }
         requireChat(tenantId);
-        if (origin == null || !site.allowedOrigins().contains(origin)) {
-            throw ChatError.ORIGIN_NOT_ALLOWED.refuse();
-        }
     }
 
     private void requireChat(UUID tenantId) {

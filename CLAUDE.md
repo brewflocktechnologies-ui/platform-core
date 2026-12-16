@@ -90,6 +90,8 @@ All of it is `chat.internal` (contract: `docs/openapi.yaml`). Customers use `/ap
 | `CENTRIFUGO_API_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_TOKEN_SECRET`, `CENTRIFUGO_PUBLIC_URL` | blank | All four or realtime is off (tokens answer 503); the secret is at least 32 bytes |
 | `CHAT_BOOTSTRAP_RATE`, `CHAT_WIDGET_RATE` | 5, 50 | Gateway rate limits, compose labels only |
 
+**Widget settings.** `GET /api/v1/chat/widget/config?key=` is public: the tenant comes from the key, there is no session and no `Origin` check, and it answers `Cache-Control: public, max-age=60` (set by the controller, so Spring Security adds no `no-cache`), so what staff save with `PUT .../widget-sites/{siteId}/config` shows within 60 s. The check of names and values is structural only (`Payloads.NewWidgetConfig`); the widget validates what each value means.
+
 **Background loops** (`ChatWorkers`, one virtual thread each, every instance): dispatcher, offer expiry, presence sweeper, outbox relay, realtime consumer. They find work in `chat_pending_work` (a producer marks it due as the last statements of its transaction, `Outbox.due`) and are kept apart by row locks; nothing is kept in memory. A tick must end within 10 s: stopping does not interrupt. Tests switch them off and call `tick()`.
 
 An agent who lets two offers in a row run out within 10 minutes is set `AWAY` (`OfferExpiry`): a heartbeat only says the browser is open, not that anybody is there.
