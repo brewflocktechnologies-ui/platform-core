@@ -98,7 +98,7 @@ public class SetupService {
                             + "VALUES (:tenant, :workspace, :inbox, :name, :key, string_to_array(:origins, ' '), "
                             + ":anonymous, :by, :by) RETURNING " + SITE)
                     .param("tenant", tenantId).param("workspace", workspaceId).param("inbox", inboxId)
-                    .param("name", name).param("key", Secrets.create(tenantId))
+                    .param("name", name).param("key", Secrets.widgetKey(tenantId))
                     .param("origins", String.join(" ", allowedOrigins)).param("anonymous", allowAnonymous)
                     .param("by", staff.userId().toString()).query((rs, i) -> site(rs)).single();
         });
