@@ -88,7 +88,7 @@ All of it is `chat.internal` (contract: `docs/openapi.yaml`). Customers use `/ap
 | `CHAT_WORKERS_ENABLED` | `true` | Whether this instance runs the background loops |
 | `NATS_URL`, `NATS_USER`, `NATS_PASSWORD` | blank | Blank URL: nothing is published; blank user: no authentication |
 | `CENTRIFUGO_API_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_TOKEN_SECRET`, `CENTRIFUGO_PUBLIC_URL` | blank | All four or realtime is off (tokens answer 503); the secret is at least 32 bytes |
-| `CHAT_BOOTSTRAP_RATE`, `CHAT_WIDGET_RATE` | 5, 50 | Gateway rate limits, compose labels only |
+| `CHAT_BOOTSTRAP_RATE`, `CHAT_WIDGET_RATE` | 5, 50 | Gateway rate limits per second, compose labels only. On stage (`docker-compose.stage.yml`) opening a chat is limited per minute instead: `CHAT_BOOTSTRAP_RATE_PER_MINUTE`, 10 |
 
 **Background loops** (`ChatWorkers`, one virtual thread each, every instance): dispatcher, offer expiry, presence sweeper, outbox relay, realtime consumer. They find work in `chat_pending_work` (a producer marks it due as the last statements of its transaction, `Outbox.due`) and are kept apart by row locks; nothing is kept in memory. A tick must end within 10 s: stopping does not interrupt. Tests switch them off and call `tick()`.
 
