@@ -4,11 +4,18 @@
 # The server .env needs APP_IMAGE, API_HOST, OIDC_ISSUER_URI, DB_USER, DB_PASSWORD, ADMIN_PASSWORD,
 # UNLEASH_API_TOKEN (without the token every flag silently keeps its default) and, for chat, NATS_USER,
 # NATS_PASSWORD, CENTRIFUGO_API_KEY, CENTRIFUGO_TOKEN_SECRET (the values of platform-infra) and CHAT_STAFF_ORIGINS.
+# HSTS and the other security headers come from the gateway's entrypoint, not from here.
 # Not yet run against a real server.
 services:
   app:
     image: ${APP_IMAGE:?Set APP_IMAGE to the image built from this repository}
+    # Also after a clean exit or a restart of Docker, which on-failure does not cover
+    restart: unless-stopped
+    mem_limit: ${APP_MEM_LIMIT:-512m}
+    security_opt: ["no-new-privileges:true"]
     environment:
+      # No monitoring stack on stage yet, so no open metrics port inside Docker either
+      METRICS_PORT: "0"
       OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:?Set OIDC_ISSUER_URI, for example https://auth.example.com/realms/platform}
       OIDC_JWKS_URI: http://platform-keycloak:8080/realms/platform/protocol/openid-connect/certs
       # No monitoring stack on stage yet
@@ -48,6 +55,10 @@ services:
       - traefik.http.routers.platform-core-widget-bootstrap.middlewares=platform-core-chat-bootstrap-rate,platform-core-chat-body
       - traefik.http.middlewares.platform-core-chat-rate.ratelimit.average=${CHAT_WIDGET_RATE:-50}
       - traefik.http.middlewares.platform-core-chat-rate.ratelimit.burst=100
-      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.average=${CHAT_BOOTSTRAP_RATE:-5}
-      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.burst=60
+      # Opening a chat: per minute here (CHAT_BOOTSTRAP_RATE is per second locally), because one address could
+      # otherwise fill a tenant's queue. Raise CHAT_BOOTSTRAP_RATE_PER_MINUTE for a customer whose visitors share
+      # one address
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.average=${CHAT_BOOTSTRAP_RATE_PER_MINUTE:-10}
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.period=1m
+      - traefik.http.middlewares.platform-core-chat-bootstrap-rate.ratelimit.burst=20
       - traefik.http.middlewares.platform-core-chat-body.buffering.maxRequestBodyBytes=16384

@@ -88,7 +88,7 @@ All of it is `chat.internal` (contract: `docs/openapi.yaml`). Customers use `/ap
 | `CHAT_WORKERS_ENABLED` | `true` | Whether this instance runs the background loops |
 | `NATS_URL`, `NATS_USER`, `NATS_PASSWORD` | blank | Blank URL: nothing is published; blank user: no authentication |
 | `CENTRIFUGO_API_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_TOKEN_SECRET`, `CENTRIFUGO_PUBLIC_URL` | blank | All four or realtime is off (tokens answer 503); the secret is at least 32 bytes |
-| `CHAT_BOOTSTRAP_RATE`, `CHAT_WIDGET_RATE` | 5, 50 | Gateway rate limits, compose labels only |
+| `CHAT_BOOTSTRAP_RATE`, `CHAT_WIDGET_RATE` | 5, 50 | Gateway rate limits per second, compose labels only. On stage (`docker-compose.stage.yml`) opening a chat is limited per minute instead: `CHAT_BOOTSTRAP_RATE_PER_MINUTE`, 10 |
 
 **Widget settings.** `GET /api/v1/chat/widget/config?key=` is public: the tenant comes from the key, there is no session and no `Origin` check, and it answers `Cache-Control: public, max-age=60` (set by the controller, so Spring Security adds no `no-cache`), so what staff save with `PUT .../widget-sites/{siteId}/config` shows within 60 s. The check of names and values is structural only (`Payloads.NewWidgetConfig`); the widget validates what each value means.
 
