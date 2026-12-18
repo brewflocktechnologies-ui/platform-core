@@ -16,11 +16,13 @@ import com.brewflock.platformservice.chat.internal.web.Payloads.NewMessage;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewDeliveredCursor;
 import com.brewflock.platformservice.chat.internal.web.Payloads.TypingSignal;
 import com.brewflock.platformservice.chat.internal.web.Payloads.NewReadCursor;
+import com.brewflock.platformservice.chat.internal.widget.WidgetConfigService;
 import com.brewflock.platformservice.chat.internal.widget.WidgetSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -54,14 +56,25 @@ class WidgetController {
     private final MessageService messages;
     private final CloseAndTransfer lifecycle;
     private final Typing typing;
+    private final WidgetConfigService configs;
 
     WidgetController(WidgetSessionService sessions, ConversationService conversations, MessageService messages,
-                     CloseAndTransfer lifecycle, Typing typing) {
+                     CloseAndTransfer lifecycle, Typing typing, WidgetConfigService configs) {
+        this.configs = configs;
         this.typing = typing;
         this.sessions = sessions;
         this.conversations = conversations;
         this.messages = messages;
         this.lifecycle = lifecycle;
+    }
+
+    // No Origin check: not secret, browsers leave Origin off some GETs, and checking it would split the cache.
+    // Setting Cache-Control here keeps Spring Security from writing its no-cache headers
+    @Operation(summary = "A widget site's look and feel, by its key; public and cacheable")
+    @GetMapping("/config")
+    ResponseEntity<WidgetConfigService.WidgetConfig> config(@RequestParam(required = false) String key) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "public, max-age=60")
+                .body(configs.published(key));
     }
 
     @Operation(summary = "Start or renew a customer session; a Keycloak token is optional")

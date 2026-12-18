@@ -1,0 +1,24 @@
+meta {
+  name: 88 Read the saved widget config
+  type: http
+  seq: 88
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/workspaces/{{workspaceId}}/widget-sites/{{siteId}}/config
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.attributes["data-brand"]: eq Bruno
+}

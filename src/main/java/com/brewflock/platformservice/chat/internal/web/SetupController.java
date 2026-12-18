@@ -6,8 +6,10 @@ import com.brewflock.platformservice.chat.internal.setup.SetupService.WidgetSite
 import com.brewflock.platformservice.chat.internal.web.Payloads.CreateInbox;
 import com.brewflock.platformservice.chat.internal.web.Payloads.CreateSite;
 import com.brewflock.platformservice.chat.internal.web.Payloads.Items;
+import com.brewflock.platformservice.chat.internal.web.Payloads.NewWidgetConfig;
 import com.brewflock.platformservice.chat.internal.web.Payloads.UpdateInbox;
 import com.brewflock.platformservice.chat.internal.web.Payloads.UpdateSite;
+import com.brewflock.platformservice.chat.internal.widget.WidgetConfigService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,9 +39,28 @@ class SetupController {
     private static final String TENANT = "X-Tenant-ID";
 
     private final SetupService setup;
+    private final WidgetConfigService widgetConfigs;
 
-    SetupController(SetupService setup) {
+    SetupController(SetupService setup, WidgetConfigService widgetConfigs) {
         this.setup = setup;
+        this.widgetConfigs = widgetConfigs;
+    }
+
+    @Operation(summary = "A widget site's saved settings (chat.configure)")
+    @GetMapping("/widget-sites/{siteId}/config")
+    WidgetConfigService.SavedConfig widgetConfig(@AuthenticationPrincipal Jwt token,
+                                                 @RequestHeader(TENANT) UUID tenantId,
+                                                 @PathVariable UUID workspaceId, @PathVariable UUID siteId) {
+        return widgetConfigs.saved(token, tenantId, workspaceId, siteId);
+    }
+
+    @Operation(summary = "Replace a widget site's settings (chat.configure)")
+    @PutMapping("/widget-sites/{siteId}/config")
+    WidgetConfigService.SavedConfig saveWidgetConfig(@AuthenticationPrincipal Jwt token,
+                                                     @RequestHeader(TENANT) UUID tenantId,
+                                                     @PathVariable UUID workspaceId, @PathVariable UUID siteId,
+                                                     @Valid @RequestBody NewWidgetConfig request) {
+        return widgetConfigs.save(token, tenantId, workspaceId, siteId, request.checked());
     }
 
     @Operation(summary = "Create an inbox (chat.configure); repeating it changes nothing")

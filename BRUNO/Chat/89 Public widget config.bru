@@ -1,0 +1,16 @@
+meta {
+  name: 89 Public widget config
+  type: http
+  seq: 89
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/widget/config?key={{widgetKey}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.attributes["data-brand"]: eq Bruno
+}

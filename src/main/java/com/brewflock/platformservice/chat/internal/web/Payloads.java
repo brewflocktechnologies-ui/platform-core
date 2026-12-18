@@ -9,8 +9,14 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** The request bodies of chat, and what its controllers share. */
@@ -76,6 +82,41 @@ final class Payloads {
     }
 
     record Transfer(@NotNull UUID toInboxId) {
+    }
+
+    record NewWidgetConfig(@NotNull Map<String, JsonNode> attributes) {
+
+        private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("data-[a-z0-9-]{1,60}");
+        // These say where the widget is and who it is for: the page's snippet decides them
+        private static final Set<String> SNIPPET_ONLY =
+                Set.of("data-widget-key", "data-api", "data-system", "data-mode", "data-dir");
+
+        /**
+         * The attributes as text, or 400. Structure only: the widget checks every value itself and drops what it
+         * does not know.
+         */
+        Map<String, String> checked() {
+            require(attributes.size() <= 150, "At most 150 attributes");
+            var checked = new LinkedHashMap<String, String>();
+            attributes.forEach((name, value) -> {
+                require(NAME.matcher(name).matches() && !SNIPPET_ONLY.contains(name), "Not a settable attribute name");
+                require(value.isString(), "An attribute's value is a string");
+                String text = value.stringValue();
+                // jsonb holds neither U+0000 nor half a surrogate pair
+                require(text.length() <= 2048 && text.indexOf(0) < 0
+                        && StandardCharsets.UTF_8.newEncoder().canEncode(text), "Not a valid attribute value");
+                checked.put(name, text);
+            });
+            require(JsonMapper.shared().writeValueAsString(checked).getBytes(StandardCharsets.UTF_8).length <= 16384,
+                    "At most 16 KiB of attributes");
+            return checked;
+        }
+
+        private static void require(boolean holds, String otherwise) {
+            if (!holds) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, otherwise);
+            }
+        }
     }
 
     static void oneDirection(Long beforeSeq, Long afterSeq) {
