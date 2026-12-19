@@ -504,6 +504,27 @@ paths:
         - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
         - { name: sha256, in: path, required: true, schema: { type: string } }
       responses: { "400": { description: Invalid request }, "204": { description: Removed }, "403": { description: Not allowed }, "404": { description: No such font }, "409": { description: A published version names it } }
+  /api/v1/public/ds/{systemId}/current.json:
+    get:
+      summary: 'The current published version as {"version": "..."}; no token'
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: The pointer, cached for a minute, content: { application/json: { schema: { type: string, format: binary } } } }, "404": { description: Unknown, unpublished or removed } }
+  /api/v1/public/ds/{systemId}/{version}/{file}:
+    get:
+      summary: A file of a published version (tokens.css, tokens.json or manifest.json); no token
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: The file byte for byte, cached for a year, content: { text/css: { schema: { type: string, format: binary } } } }, "404": { description: Unknown, unpublished or removed } }
+  /api/v1/public/fonts/{tenantKey}/{file}:
+    get:
+      summary: A published font of a tenant, named by its SHA-256 (hash.woff2); no token
+      parameters:
+        - { name: tenantKey, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: The WOFF2 bytes, cached for a year, content: { font/woff2: { schema: { type: string, format: binary } } } }, "404": { description: Unknown or not published } }
   /api/v1/chat/workspaces/{workspaceId}/inboxes:
     post:
       summary: "Create an inbox (chat.configure). Repeating it changes nothing"
