@@ -1,0 +1,28 @@
+meta {
+  name: 22 Roll back to 1.0.0
+  type: http
+  seq: 22
+}
+
+put {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/current
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"version": "1.0.0"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.current: eq true
+}

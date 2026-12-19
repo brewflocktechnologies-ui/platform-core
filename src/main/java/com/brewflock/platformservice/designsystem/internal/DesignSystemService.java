@@ -171,11 +171,11 @@ class DesignSystemService {
                 .param("tenant", tenantId).param("id", systemId).query((rs, i) -> system(rs)).single();
     }
 
-    private <T> T read(Jwt token, UUID tenantId, Function<TenantContext, T> work) {
+    <T> T read(Jwt token, UUID tenantId, Function<TenantContext, T> work) {
         return tenants.read(token, tenantId, Permissions.TENANT_READ, context -> available(tenantId, work, context));
     }
 
-    private <T> T change(Jwt token, UUID tenantId, Function<TenantContext, T> work) {
+    <T> T change(Jwt token, UUID tenantId, Function<TenantContext, T> work) {
         return tenants.change(token, tenantId, Permissions.DESIGN_MANAGE, context -> available(tenantId, work, context));
     }
 

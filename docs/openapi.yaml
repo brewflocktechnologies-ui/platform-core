@@ -453,6 +453,37 @@ paths:
         - { name: systemId, in: path, required: true, schema: { type: string } }
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [input], properties: { input: { type: object, additionalProperties: true } } } } } }
       responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { input: { type: object, additionalProperties: true }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "413": { description: The draft is larger than 256 KiB } }
+  /api/v1/design-systems/{systemId}/versions:
+    get:
+      summary: The published versions, newest first (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { versions: { type: array, items: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean } } } } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    post:
+      summary: Publish a version and make it current (design.manage); repeating an Idempotency-Key returns the first answer
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, canonicalVersion, reason, label, input, tokensCss, tokensJson, manifestJson], properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string, enum: [PUBLISH, RECOMPILE] }, label: { type: string, maxLength: 80 }, extendsSystem: { type: string, maxLength: 64 }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }
+      responses: { "400": { description: Invalid request }, "201": { description: Published, content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "409": { description: That version is already published }, "413": { description: An artifact is too large }, "422": { description: tokensJson or manifestJson is not JSON } }
+  /api/v1/design-systems/{systemId}/versions/{version}:
+    get:
+      summary: One version with its input and artifacts, byte for byte (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system or version } }
+  /api/v1/design-systems/{systemId}/current:
+    put:
+      summary: Make a published version current - rollback or roll forward (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: string } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "409": { description: That version is not published } }
   /api/v1/chat/workspaces/{workspaceId}/inboxes:
     post:
       summary: "Create an inbox (chat.configure). Repeating it changes nothing"

@@ -1,0 +1,24 @@
+meta {
+  name: 21 Read a version
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/versions/1.0.0
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.tokensCss: eq :root{--a:1}
+}
