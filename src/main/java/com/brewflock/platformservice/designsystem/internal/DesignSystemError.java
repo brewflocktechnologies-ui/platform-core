@@ -22,7 +22,8 @@ enum DesignSystemError {
     FONT_MISSING(Kind.UNPROCESSABLE, "A font named for publishing was never uploaded or was removed"),
     BAD_IDEMPOTENCY_KEY(Kind.UNPROCESSABLE, "The Idempotency-Key must be 8 to 128 characters"),
     ARTIFACT_INVALID(Kind.UNPROCESSABLE, "An artifact or the input is not valid JSON where JSON is required"),
-    ARTIFACT_TOO_LARGE(Kind.TOO_LARGE, "An artifact is larger than 1 MiB or the input larger than 256 KiB");
+    ARTIFACT_TOO_LARGE(Kind.TOO_LARGE, "An artifact is larger than 1 MiB or the input larger than 256 KiB"),
+    WIDGET_INVALID(Kind.UNPROCESSABLE, "The widget settings are not valid attributes: names data-..., string values");
 
     private final Kind kind;
     private final String message;

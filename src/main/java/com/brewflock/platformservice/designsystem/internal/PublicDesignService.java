@@ -4,6 +4,8 @@ import com.brewflock.platformservice.tenancy.TenantWork;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -48,12 +50,55 @@ class PublicDesignService {
         }
     }
 
+    private static final Pattern ORIGIN = Pattern.compile("https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?");
+
+    /** The attributes a page's widget takes from the Studio; {@code attributes} null: never saved, the snippet applies. */
+    record EmbedConfig(Map<String, String> attributes) {
+    }
+
     private final TenantWork work;
     private final JdbcClient jdbc;
+    private final DesignWidgetService widgets;
 
-    PublicDesignService(TenantWork work, JdbcClient jdbc) {
+    PublicDesignService(TenantWork work, JdbcClient jdbc, DesignWidgetService widgets) {
         this.work = work;
         this.jdbc = jdbc;
+        this.widgets = widgets;
+    }
+
+    /** Empty: no such published system. Three answers otherwise, as the Studio gave them (see {@link EmbedConfig}). */
+    Optional<EmbedConfig> embedConfig(String systemId) {
+        return tenantOfSystem(systemId).flatMap(tenant -> work.run(tenant, () -> {
+            if (!work.active()) {
+                return Optional.empty();
+            }
+            return jdbc.sql(DesignWidgetService.EFFECTIVE_SQL).param("tenant", tenant).param("id", systemId)
+                    .query((rs, i) -> Optional.ofNullable(widgets.effective(rs.getString("own"),
+                            rs.getString("dflt"), rs.getBoolean("is_default"))))
+                    .optional().map(found -> {
+                        Map<String, String> attributes = found.orElse(null);
+                        if (attributes != null) {
+                            return new EmbedConfig(attributes);
+                        }
+                        boolean saved = jdbc.sql(DesignWidgetService.SAVED_SQL).param("tenant", tenant)
+                                .query(Boolean.class).optional().orElse(false);
+                        return new EmbedConfig(saved ? Map.<String, String>of() : null);
+                    });
+        }));
+    }
+
+    /** The origins that may frame the chat panel: those of the tenant's enabled widget sites; none when unknown. */
+    List<String> frameAncestors(String systemId) {
+        if (systemId == null) {
+            return List.of();
+        }
+        return tenantOfSystem(systemId).map(tenant -> work.run(tenant, () -> work.active()
+                ? jdbc.sql("SELECT DISTINCT o FROM platform.chat_widget_site s, unnest(s.allowed_origins) AS o "
+                                + "WHERE s.tenant_id = :tenant AND s.enabled ORDER BY o LIMIT 100")
+                        .param("tenant", tenant).query(String.class).list().stream()
+                        // Nothing else may reach a CSP: one stray space or semicolon would add a directive
+                        .filter(origin -> ORIGIN.matcher(origin).matches()).toList()
+                : List.<String>of())).orElse(List.of());
     }
 
     Optional<String> current(String systemId) {
