@@ -40,7 +40,8 @@ class VersionController {
                        @NotNull @Size(min = 1, max = 80) String label,
                        @Size(max = 64) String extendsSystem,
                        @NotNull Map<String, Object> input,
-                       @NotNull String tokensCss, @NotNull String tokensJson, @NotNull String manifestJson) {
+                       @NotNull String tokensCss, @NotNull String tokensJson, @NotNull String manifestJson,
+                       @Size(max = 10) List<@Pattern(regexp = "[0-9a-f]{64}") String> fonts) {
     }
 
     record CurrentBody(@NotNull @Pattern(regexp = VERSION) String version) {
@@ -81,7 +82,8 @@ class VersionController {
                                 @Valid @RequestBody PublishBody request) {
         return versions.publish(token, tenantId, systemId, new VersionService.Publish(request.version(),
                 request.canonicalVersion(), request.reason(), request.label(), request.extendsSystem(),
-                request.input(), request.tokensCss(), request.tokensJson(), request.manifestJson()), idempotencyKey);
+                request.input(), request.tokensCss(), request.tokensJson(), request.manifestJson(),
+                request.fonts() == null ? List.of() : request.fonts().stream().distinct().toList()), idempotencyKey);
     }
 
     @Operation(summary = "Make a published version current: rollback or roll forward (design.manage)")

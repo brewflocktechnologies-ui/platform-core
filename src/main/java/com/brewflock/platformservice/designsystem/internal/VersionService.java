@@ -34,7 +34,8 @@ class VersionService {
     private static final int MAX_INPUT_BYTES = 262_144;
 
     record Publish(String version, String canonicalVersion, String reason, String label, String extendsSystem,
-                   Map<String, Object> input, String tokensCss, String tokensJson, String manifestJson) {
+                   Map<String, Object> input, String tokensCss, String tokensJson, String manifestJson,
+                   List<String> fonts) {
     }
 
     record Summary(String version, String canonicalVersion, String reason, String label, String extendsSystem,
@@ -54,11 +55,13 @@ class VersionService {
     private final DesignSystemService gate;
     private final TenantAudit audit;
     private final IdempotencyKeys idempotency;
+    private final FontService fonts;
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
-    VersionService(DesignSystemService gate, TenantAudit audit, IdempotencyKeys idempotency, JdbcClient jdbc,
-                   JsonMapper json) {
+    VersionService(DesignSystemService gate, TenantAudit audit, IdempotencyKeys idempotency, FontService fonts,
+                   JdbcClient jdbc, JsonMapper json) {
+        this.fonts = fonts;
         this.gate = gate;
         this.audit = audit;
         this.idempotency = idempotency;
@@ -114,6 +117,7 @@ class VersionService {
                     .param("extends", request.extendsSystem()).param("input", inputText)
                     .param("css", request.tokensCss()).param("tokens", request.tokensJson())
                     .param("manifest", request.manifestJson()).param("actor", context.userId().toString()).update();
+            fonts.publish(tenantId, request.fonts());
             moveTo(tenantId, context.userId(), systemId, systemRow, request.version());
             audit.record(tenantId, context.userId(), "design_system.published", "design_system", systemRow, null);
             return full(tenantId, systemId, request.version()).orElseThrow();
@@ -191,7 +195,7 @@ class VersionService {
             var sha = MessageDigest.getInstance("SHA-256");
             for (String part : new String[]{request.canonicalVersion(), request.reason(), request.label(),
                     String.valueOf(request.extendsSystem()), inputText, request.tokensCss(), request.tokensJson(),
-                    request.manifestJson()}) {
+                    request.manifestJson(), String.join(",", request.fonts())}) {
                 sha.update(part.getBytes(StandardCharsets.UTF_8));
                 sha.update((byte) 0);
             }

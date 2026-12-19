@@ -466,7 +466,7 @@ paths:
         - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
         - { name: systemId, in: path, required: true, schema: { type: string } }
         - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, canonicalVersion, reason, label, input, tokensCss, tokensJson, manifestJson], properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string, enum: [PUBLISH, RECOMPILE] }, label: { type: string, maxLength: 80 }, extendsSystem: { type: string, maxLength: 64 }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, canonicalVersion, reason, label, input, tokensCss, tokensJson, manifestJson], properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string, enum: [PUBLISH, RECOMPILE] }, label: { type: string, maxLength: 80 }, extendsSystem: { type: string, maxLength: 64 }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string }, fonts: { type: array, items: { type: string } } } } } } }
       responses: { "400": { description: Invalid request }, "201": { description: Published, content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "409": { description: That version is already published }, "413": { description: An artifact is too large }, "422": { description: tokensJson or manifestJson is not JSON } }
   /api/v1/design-systems/{systemId}/versions/{version}:
     get:
@@ -484,6 +484,26 @@ paths:
         - { name: systemId, in: path, required: true, schema: { type: string } }
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: string } } } } } }
       responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "409": { description: That version is not published } }
+  /api/v1/design-fonts:
+    post:
+      summary: Upload a WOFF2 file as a draft; the body is the file, at most 2 MiB (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { font/woff2: { schema: { type: string, format: binary } } } }
+      responses: { "400": { description: Invalid request }, "201": { description: Stored or already there, content: { application/json: { schema: { type: object, properties: { sha256: { type: string }, sizeBytes: { type: integer }, published: { type: boolean } } } } } }, "403": { description: Not allowed }, "409": { description: The tenant quota is used }, "413": { description: The file is larger than 2 MiB }, "422": { description: The file is not WOFF2 } }
+  /api/v1/design-fonts/{sha256}:
+    get:
+      summary: A stored file, for the Studio; never cached by shared caches (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: sha256, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: The WOFF2 bytes, content: { font/woff2: { schema: { type: string, format: binary } } } }, "403": { description: Not allowed }, "404": { description: No such font } }
+    delete:
+      summary: Remove an unpublished file (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: sha256, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "204": { description: Removed }, "403": { description: Not allowed }, "404": { description: No such font }, "409": { description: A published version names it } }
   /api/v1/chat/workspaces/{workspaceId}/inboxes:
     post:
       summary: "Create an inbox (chat.configure). Repeating it changes nothing"
