@@ -1,0 +1,24 @@
+meta {
+  name: 13 Read the draft
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/draft
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.input.zeta: eq 1
+}

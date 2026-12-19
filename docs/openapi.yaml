@@ -412,6 +412,47 @@ paths:
         required: true
         content: { application/json: { schema: { type: object, required: [plan, status], properties: { plan: { type: string, enum: [STARTER, PROFESSIONAL, ENTERPRISE] }, status: { type: string, enum: [TRIAL, ACTIVE, PAST_DUE, CANCELLED, EXPIRED] } } } } }
       responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { plan: { type: string }, status: { type: string }, current: { type: boolean }, capabilities: { type: array, items: { type: string } } } } } } }, "400": { description: Invalid request }, "403": { description: Not a platform administrator }, "404": { description: No such tenant } }
+  /api/v1/design-systems:
+    get:
+      summary: The tenant's design systems, the default first (tenant.read, capability DESIGN_STUDIO)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { systems: { type: array, items: { type: object, properties: { systemId: { type: string }, isDefault: { type: boolean }, label: { type: string }, currentVersion: { type: string }, draftUpdatedAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } } } } }, "403": { description: Not a member, not allowed, or the studio is not available } }
+    post:
+      summary: Create a design system; an id removed earlier is restored (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [systemId], properties: { systemId: { type: string, maxLength: 64 }, label: { type: string, maxLength: 80 } } } } } }
+      responses: { "400": { description: Invalid request }, "201": { description: Created or restored, content: { application/json: { schema: { type: object, properties: { systemId: { type: string }, isDefault: { type: boolean }, label: { type: string }, currentVersion: { type: string }, draftUpdatedAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "409": { description: It already exists }, "422": { description: The id does not start with the tenant key } }
+  /api/v1/design-systems/{systemId}:
+    patch:
+      summary: Rename a design system (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [label], properties: { label: { type: string, minLength: 1, maxLength: 80 } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { systemId: { type: string }, isDefault: { type: boolean }, label: { type: string }, currentVersion: { type: string }, draftUpdatedAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    delete:
+      summary: Remove a design system; soft, its slug and versions are kept (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: confirm, in: query, required: false, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "204": { description: Removed }, "403": { description: Not allowed }, "404": { description: No such design system }, "422": { description: confirm does not repeat the id } }
+  /api/v1/design-systems/{systemId}/draft:
+    get:
+      summary: The draft input; null before the first save (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { input: { type: object, additionalProperties: true }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    put:
+      summary: Replace the draft input, at most 256 KiB (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [input], properties: { input: { type: object, additionalProperties: true } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { input: { type: object, additionalProperties: true }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "413": { description: The draft is larger than 256 KiB } }
   /api/v1/chat/workspaces/{workspaceId}/inboxes:
     post:
       summary: "Create an inbox (chat.configure). Repeating it changes nothing"

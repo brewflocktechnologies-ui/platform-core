@@ -46,9 +46,12 @@ class RolloutFlags {
         return "capability." + capability.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
-    /** What applies to a flag that was never fetched: the core product on, everything newer off. */
+    /**
+     * What applies to a flag that was never fetched: the core product on, everything newer off. The design studio is
+     * on too: it needs the entitlement as well, and its flag is a switch to turn it off.
+     */
     static boolean fallback(Capability capability) {
-        return capability == Capability.HUMAN_CHAT;
+        return capability == Capability.HUMAN_CHAT || capability == Capability.DESIGN_STUDIO;
     }
 
     @PreDestroy

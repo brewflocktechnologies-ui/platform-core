@@ -1,0 +1,28 @@
+meta {
+  name: 11 Rename the variant
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}--dark
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"label": "Night"}
+}
+
+assert {
+  res.status: eq 200
+  res.body.label: eq Night
+}

@@ -1,0 +1,28 @@
+meta {
+  name: 08 A foreign id is refused (422)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/design-systems
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"systemId": "other-tenant"}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq DESIGN_INVALID_ID
+}

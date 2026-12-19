@@ -1,0 +1,23 @@
+meta {
+  name: 15 Remove the variant
+  type: http
+  seq: 15
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}--dark?confirm=ds-{{run}}--dark
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 204
+}
