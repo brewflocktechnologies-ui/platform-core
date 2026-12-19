@@ -504,6 +504,10 @@ paths:
         - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
         - { name: sha256, in: path, required: true, schema: { type: string } }
       responses: { "400": { description: Invalid request }, "204": { description: Removed }, "403": { description: Not allowed }, "404": { description: No such font }, "409": { description: A published version names it } }
+  /api/v1/design-systems/catalog:
+    get:
+      summary: The published design systems of every tenant (platform-admin)
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { generatedAt: { type: string, format: date-time }, systems: { type: array, items: { type: object } } } } } } }, "403": { description: Not a platform administrator } }
   /api/v1/design-systems/{systemId}/widget:
     get:
       summary: The widget settings of a design system, its own or the default system's for a variant (tenant.read)

@@ -171,7 +171,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/tenants/*/entitlements", "/api/v1/tenants/*/capabilities/*",
                                 "/api/v1/tenants/*/support-settings").authenticated()
                         // Tenant lifecycle and plans are for platform administrators
-                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**", "/api/v1/platform/**")
+                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**", "/api/v1/platform/**",
+                                "/api/v1/design-systems/catalog")
                         .hasRole(PlatformRoles.ADMIN)
                         .anyRequest().authenticated());
         statelessWithBearerTokens(http);
