@@ -1,0 +1,31 @@
+meta {
+  name: 26 Read the widget settings
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/widget
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.saved: eq true
+}
+
+tests {
+  test("the saved attributes come back", function () {
+    expect(res.body.attributes["data-brand"]).to.equal("Bruno");
+    expect(res.body.attributes["data-position"]).to.equal("left");
+  });
+}

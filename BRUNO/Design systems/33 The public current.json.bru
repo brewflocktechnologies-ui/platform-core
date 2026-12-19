@@ -1,0 +1,22 @@
+meta {
+  name: 33 The public current.json
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{baseUrl}}/api/v1/public/ds/ds-{{run}}/current.json
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("cached for a minute, revalidated in the background", function () {
+    expect(res.getHeader("cache-control")).to.include("max-age=60");
+    expect(res.getHeader("cache-control")).to.include("stale-while-revalidate");
+  });
+}

@@ -1,0 +1,23 @@
+meta {
+  name: 41 Reset the widget settings
+  type: http
+  seq: 41
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/widget
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 204
+}

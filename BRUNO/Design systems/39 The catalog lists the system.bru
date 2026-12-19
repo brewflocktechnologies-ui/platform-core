@@ -1,0 +1,29 @@
+meta {
+  name: 39 The catalog lists the system
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/catalog
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("the published system is listed under its tenant", function () {
+    const entry = res.body.systems.find(s => s.id === "ds-" + bru.getVar("run"));
+    expect(entry).to.not.equal(undefined);
+    expect(entry.kind).to.equal("tenant");
+    expect(entry.version).to.equal("1.2.0");
+    expect(entry.default).to.equal(true);
+  });
+}

@@ -1,0 +1,19 @@
+meta {
+  name: 37 The embed config is not modified (304)
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/api/v1/public/embed/config?system=ds-{{run}}
+  body: none
+  auth: none
+}
+
+headers {
+  If-None-Match: {{embedEtag}}
+}
+
+assert {
+  res.status: eq 304
+}

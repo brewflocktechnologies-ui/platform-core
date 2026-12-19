@@ -1,0 +1,30 @@
+meta {
+  name: 30 Read the font
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-fonts/{{fontSha}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("private, never shared-cached", function () {
+    expect(res.getHeader("cache-control")).to.include("no-store");
+    expect(res.getHeader("content-type")).to.include("font/woff2");
+  });
+}

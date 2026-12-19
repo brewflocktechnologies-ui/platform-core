@@ -1,0 +1,21 @@
+meta {
+  name: 38 The public frame ancestors
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{baseUrl}}/api/v1/public/embed/frame-ancestors?system=ds-{{run}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("no widget site is listed, so no page may frame it", function () {
+    expect(res.body.frameAncestors).to.equal("'none'");
+  });
+}

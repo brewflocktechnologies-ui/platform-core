@@ -1,0 +1,29 @@
+meta {
+  name: 42 The widget is back to the defaults
+  type: http
+  seq: 42
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/widget
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("no attributes are set, so the built-in defaults apply", function () {
+    expect(Object.keys(res.body.attributes)).to.have.length(0);
+  });
+}

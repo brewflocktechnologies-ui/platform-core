@@ -1,0 +1,15 @@
+meta {
+  name: 40 The catalog needs a token (401)
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/catalog
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 401
+}
