@@ -1,0 +1,24 @@
+meta {
+  name: 14 Removing needs confirm (422)
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}--dark
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq DESIGN_CONFIRM
+}

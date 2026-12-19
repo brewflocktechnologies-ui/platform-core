@@ -136,10 +136,10 @@ class FeatureIT {
         // Never subscribed: Starter
         assertThat(entitlements()).contains("\"plan\":\"STARTER\"", "\"capabilities\":[\"HUMAN_CHAT\"]");
         plan("PROFESSIONAL", "TRIAL");
-        assertThat(entitlements()).contains("\"capabilities\":[\"AI_CHAT\",\"AI_HANDOFF\",\"HUMAN_CHAT\"]");
+        assertThat(entitlements()).contains("\"capabilities\":[\"AI_CHAT\",\"AI_HANDOFF\",\"DESIGN_STUDIO\",\"HUMAN_CHAT\"]");
         plan("ENTERPRISE", "PAST_DUE");
         assertThat(entitlements()).contains("\"current\":true",
-                "\"capabilities\":[\"AI_CHAT\",\"AI_HANDOFF\",\"AUDIT_EXPORT\",\"HUMAN_CHAT\",\"SAML\"]");
+                "\"capabilities\":[\"AI_CHAT\",\"AI_HANDOFF\",\"AUDIT_EXPORT\",\"DESIGN_STUDIO\",\"HUMAN_CHAT\",\"SAML\"]");
         plan("ENTERPRISE", "CANCELLED");
         assertThat(entitlements()).contains("\"current\":false", "\"capabilities\":[]");
         assertThat(capability(tenant, owner, "HUMAN_CHAT").string("allowed")).isEqualTo("false");

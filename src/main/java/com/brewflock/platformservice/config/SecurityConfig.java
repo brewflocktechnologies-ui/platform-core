@@ -102,11 +102,41 @@ public class SecurityConfig {
     }
 
     /**
+     * Published design-system files, fonts and settings: public, read only, for any website. No cookie and no token
+     * is read (an Authorization header is ignored), so there is nothing for CSRF or a session to ride on; the
+     * application serves only what a published version names, and finds the tenant itself.
+     */
+    @Bean
+    @Order(4)
+    public SecurityFilterChain publicDesignSecurityChain(HttpSecurity http) {
+        var publicReads = new CorsConfiguration();
+        publicReads.setAllowedOrigins(List.of("*"));
+        publicReads.setAllowedMethods(List.of("GET", "HEAD", "OPTIONS"));
+        publicReads.setMaxAge(600L);
+        http
+                .securityMatcher("/api/v1/public/**")
+                .cors(cors -> cors.configurationSource(request -> publicReads))
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/public/**").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.HEAD, "/api/v1/public/**").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/api/v1/public/**").permitAll()
+                        .anyRequest().denyAll())
+                .headers(headers -> {
+                    applyCommonHeaders(headers, API_CSP);
+                    applyCrossOriginHeaders(headers);
+                });
+        return http.build();
+    }
+
+    /**
      * Chat's staff routes: the REST API's rules, and their pages may be on the origins of CHAT_STAFF_ORIGINS. No
      * other path answers another origin.
      */
     @Bean
-    @Order(4)
+    @Order(5)
     public SecurityFilterChain chatStaffSecurityChain(HttpSecurity http,
             @Value("${app.chat.staff-origins:}") List<String> staffOrigins) {
         CorsConfiguration staff = cors(staffOrigins);
@@ -127,7 +157,7 @@ public class SecurityConfig {
      * requests that carry a bearer token.
      */
     @Bean
-    @Order(5)
+    @Order(6)
     public SecurityFilterChain restApiSecurityChain(HttpSecurity http,
             @Value("${app.web.origins:}") List<String> webOrigins) {
         CorsConfiguration web = cors(webOrigins);
@@ -141,7 +171,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/tenants/*/entitlements", "/api/v1/tenants/*/capabilities/*",
                                 "/api/v1/tenants/*/support-settings").authenticated()
                         // Tenant lifecycle and plans are for platform administrators
-                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**", "/api/v1/platform/**")
+                        .requestMatchers("/api/v1/tenants", "/api/v1/tenants/**", "/api/v1/platform/**",
+                                "/api/v1/design-systems/catalog")
                         .hasRole(PlatformRoles.ADMIN)
                         .anyRequest().authenticated());
         statelessWithBearerTokens(http);
@@ -195,7 +226,7 @@ public class SecurityConfig {
 
     /** Everything else: the actuator. */
     @Bean
-    @Order(6)
+    @Order(7)
     public SecurityFilterChain apiSecurityChain(HttpSecurity http,
                                                 @Value("${app.metrics.port:0}") int metricsPort) {
         http

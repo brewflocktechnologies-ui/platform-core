@@ -1,0 +1,28 @@
+meta {
+  name: 09 Creating it twice is refused (409)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/design-systems
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"systemId": "ds-{{run}}"}
+}
+
+assert {
+  res.status: eq 409
+  res.body.code: eq DESIGN_EXISTS
+}

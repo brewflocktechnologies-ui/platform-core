@@ -412,6 +412,156 @@ paths:
         required: true
         content: { application/json: { schema: { type: object, required: [plan, status], properties: { plan: { type: string, enum: [STARTER, PROFESSIONAL, ENTERPRISE] }, status: { type: string, enum: [TRIAL, ACTIVE, PAST_DUE, CANCELLED, EXPIRED] } } } } }
       responses: { "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { plan: { type: string }, status: { type: string }, current: { type: boolean }, capabilities: { type: array, items: { type: string } } } } } } }, "400": { description: Invalid request }, "403": { description: Not a platform administrator }, "404": { description: No such tenant } }
+  /api/v1/design-systems:
+    get:
+      summary: The tenant's design systems, the default first (tenant.read, capability DESIGN_STUDIO)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { systems: { type: array, items: { type: object, properties: { systemId: { type: string }, isDefault: { type: boolean }, label: { type: string }, currentVersion: { type: string }, draftUpdatedAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } } } } }, "403": { description: Not a member, not allowed, or the studio is not available } }
+    post:
+      summary: Create a design system; an id removed earlier is restored (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [systemId], properties: { systemId: { type: string, maxLength: 64 }, label: { type: string, maxLength: 80 } } } } } }
+      responses: { "400": { description: Invalid request }, "201": { description: Created or restored, content: { application/json: { schema: { type: object, properties: { systemId: { type: string }, isDefault: { type: boolean }, label: { type: string }, currentVersion: { type: string }, draftUpdatedAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "409": { description: It already exists }, "422": { description: The id does not start with the tenant key } }
+  /api/v1/design-systems/{systemId}:
+    patch:
+      summary: Rename a design system (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [label], properties: { label: { type: string, minLength: 1, maxLength: 80 } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { systemId: { type: string }, isDefault: { type: boolean }, label: { type: string }, currentVersion: { type: string }, draftUpdatedAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    delete:
+      summary: Remove a design system; soft, its slug and versions are kept (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: confirm, in: query, required: false, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "204": { description: Removed }, "403": { description: Not allowed }, "404": { description: No such design system }, "422": { description: confirm does not repeat the id } }
+  /api/v1/design-systems/{systemId}/draft:
+    get:
+      summary: The draft input; null before the first save (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { input: { type: object, additionalProperties: true }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    put:
+      summary: Replace the draft input, at most 256 KiB (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [input], properties: { input: { type: object, additionalProperties: true } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { input: { type: object, additionalProperties: true }, updatedAt: { type: string, format: date-time } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "413": { description: The draft is larger than 256 KiB } }
+  /api/v1/design-systems/{systemId}/versions:
+    get:
+      summary: The published versions, newest first (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { versions: { type: array, items: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean } } } } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    post:
+      summary: Publish a version and make it current (design.manage); repeating an Idempotency-Key returns the first answer
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, canonicalVersion, reason, label, input, tokensCss, tokensJson, manifestJson], properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string, enum: [PUBLISH, RECOMPILE] }, label: { type: string, maxLength: 80 }, extendsSystem: { type: string, maxLength: 64 }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string }, fonts: { type: array, items: { type: string } } } } } } }
+      responses: { "400": { description: Invalid request }, "201": { description: Published, content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "409": { description: That version is already published }, "413": { description: An artifact is too large }, "422": { description: tokensJson or manifestJson is not JSON } }
+  /api/v1/design-systems/{systemId}/versions/{version}:
+    get:
+      summary: One version with its input and artifacts, byte for byte (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system or version } }
+  /api/v1/design-systems/{systemId}/current:
+    put:
+      summary: Make a published version current - rollback or roll forward (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: string } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: "OK", content: { application/json: { schema: { type: object, properties: { version: { type: string }, canonicalVersion: { type: string }, reason: { type: string }, label: { type: string }, extendsSystem: { type: string }, publishedAt: { type: string, format: date-time }, current: { type: boolean }, input: { type: object, additionalProperties: true }, tokensCss: { type: string }, tokensJson: { type: string }, manifestJson: { type: string } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "409": { description: That version is not published } }
+  /api/v1/design-fonts:
+    post:
+      summary: Upload a WOFF2 file as a draft; the body is the file, at most 2 MiB (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { font/woff2: { schema: { type: string, format: binary } } } }
+      responses: { "400": { description: Invalid request }, "201": { description: Stored or already there, content: { application/json: { schema: { type: object, properties: { sha256: { type: string }, sizeBytes: { type: integer }, published: { type: boolean } } } } } }, "403": { description: Not allowed }, "409": { description: The tenant quota is used }, "413": { description: The file is larger than 2 MiB }, "422": { description: The file is not WOFF2 } }
+  /api/v1/design-fonts/{sha256}:
+    get:
+      summary: A stored file, for the Studio; never cached by shared caches (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: sha256, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: The WOFF2 bytes, content: { font/woff2: { schema: { type: string, format: binary } } } }, "403": { description: Not allowed }, "404": { description: No such font } }
+    delete:
+      summary: Remove an unpublished file (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: sha256, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "204": { description: Removed }, "403": { description: Not allowed }, "404": { description: No such font }, "409": { description: A published version names it } }
+  /api/v1/design-systems/catalog:
+    get:
+      summary: The published design systems of every tenant (platform-admin)
+      responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { generatedAt: { type: string, format: date-time }, systems: { type: array, items: { type: object } } } } } } }, "403": { description: Not a platform administrator } }
+  /api/v1/design-systems/{systemId}/widget:
+    get:
+      summary: The widget settings of a design system, its own or the default system's for a variant (tenant.read)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "200": { description: OK, content: { application/json: { schema: { type: object, properties: { saved: { type: boolean }, own: { type: boolean }, attributes: { type: object, additionalProperties: { type: string } } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system } }
+    put:
+      summary: Save the widget settings as data-* attributes (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [attributes], properties: { attributes: { type: object, additionalProperties: { type: string } } } } } } }
+      responses: { "400": { description: Invalid request }, "200": { description: OK, content: { application/json: { schema: { type: object, properties: { saved: { type: boolean }, own: { type: boolean }, attributes: { type: object, additionalProperties: { type: string } } } } } } }, "403": { description: Not allowed }, "404": { description: No such design system }, "422": { description: Not valid attributes } }
+    delete:
+      summary: Reset the widget settings (design.manage)
+      parameters:
+        - { name: X-Tenant-ID, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "400": { description: Invalid request }, "204": { description: Reset }, "403": { description: Not allowed }, "404": { description: No such design system } }
+  /api/v1/public/embed/config:
+    get:
+      summary: The chat widget settings of a published design system, attributes null when never saved; no token
+      parameters:
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
+        - { name: system, in: query, required: false, schema: { type: string } }
+      responses: { "200": { description: The settings, cached for a minute, content: { application/json: { schema: { type: string, format: binary } } } }, "304": { description: Unchanged }, "404": { description: Unknown, unpublished or removed } }
+  /api/v1/public/embed/frame-ancestors:
+    get:
+      summary: Who may frame the chat panel, the origins of the tenant's enabled widget sites or 'none'; no token
+      parameters:
+        - { name: system, in: query, required: false, schema: { type: string } }
+      responses: { "200": { description: The CSP source list, cached for 30 seconds, content: { application/json: { schema: { type: string, format: binary } } } } }
+  /api/v1/public/ds/{systemId}/current.json:
+    get:
+      summary: 'The current published version as {"version": "..."}; no token'
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: The pointer, cached for a minute, content: { application/json: { schema: { type: string, format: binary } } } }, "404": { description: Unknown, unpublished or removed } }
+  /api/v1/public/ds/{systemId}/{version}/{file}:
+    get:
+      summary: A file of a published version (tokens.css, tokens.json or manifest.json); no token
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: string } }
+        - { name: version, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: The file byte for byte, cached for a year, content: { text/css: { schema: { type: string, format: binary } } } }, "404": { description: Unknown, unpublished or removed } }
+  /api/v1/public/fonts/{tenantKey}/{file}:
+    get:
+      summary: A published font of a tenant, named by its SHA-256 (hash.woff2); no token
+      parameters:
+        - { name: tenantKey, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: The WOFF2 bytes, cached for a year, content: { font/woff2: { schema: { type: string, format: binary } } } }, "404": { description: Unknown or not published } }
   /api/v1/chat/workspaces/{workspaceId}/inboxes:
     post:
       summary: "Create an inbox (chat.configure). Repeating it changes nothing"

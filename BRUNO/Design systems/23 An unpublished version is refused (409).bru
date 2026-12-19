@@ -1,0 +1,28 @@
+meta {
+  name: 23 An unpublished version is refused (409)
+  type: http
+  seq: 23
+}
+
+put {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/current
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"version": "9.9.9"}
+}
+
+assert {
+  res.status: eq 409
+  res.body.code: eq DESIGN_VERSION_UNPUBLISHED
+}

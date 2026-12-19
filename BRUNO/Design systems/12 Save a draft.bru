@@ -1,0 +1,27 @@
+meta {
+  name: 12 Save a draft
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/draft
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"input": {"zeta": 1, "alpha": {"b": 2}}}
+}
+
+assert {
+  res.status: eq 200
+}
