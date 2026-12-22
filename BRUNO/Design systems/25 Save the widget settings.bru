@@ -1,0 +1,28 @@
+meta {
+  name: 25 Save the widget settings
+  type: http
+  seq: 25
+}
+
+put {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/widget
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"attributes": {"data-brand": "Bruno", "data-position": "left"}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.saved: eq true
+}

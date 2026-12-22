@@ -1,0 +1,25 @@
+meta {
+  name: 36 The public embed config
+  type: http
+  seq: 36
+}
+
+get {
+  url: {{baseUrl}}/api/v1/public/embed/config?system=ds-{{run}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  bru.setVar("embedEtag", res.getHeader("etag"));
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("the saved widget attributes", function () {
+    expect(res.body.attributes["data-brand"]).to.equal("Bruno");
+  });
+}

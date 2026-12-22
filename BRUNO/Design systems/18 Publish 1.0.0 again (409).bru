@@ -1,0 +1,28 @@
+meta {
+  name: 18 Publish 1.0.0 again (409)
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/versions
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"version": "1.0.0", "canonicalVersion": "1.0.0", "reason": "PUBLISH", "label": "Bruno", "input": {"z": 1, "a": 2}, "tokensCss": ":root{--a:1}", "tokensJson": "{\"a\":1}", "manifestJson": "{\"v\":\"1.0.0\"}"}
+}
+
+assert {
+  res.status: eq 409
+  res.body.code: eq DESIGN_VERSION_EXISTS
+}

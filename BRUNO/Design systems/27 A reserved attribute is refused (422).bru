@@ -1,0 +1,28 @@
+meta {
+  name: 27 A reserved attribute is refused (422)
+  type: http
+  seq: 27
+}
+
+put {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/widget
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"attributes": {"data-widget-key": "nope"}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq DESIGN_WIDGET_INVALID
+}

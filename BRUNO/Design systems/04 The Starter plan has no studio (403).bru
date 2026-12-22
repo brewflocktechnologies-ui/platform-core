@@ -1,0 +1,24 @@
+meta {
+  name: 04 The Starter plan has no studio (403)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 403
+  res.body.code: eq DESIGN_NOT_AVAILABLE
+}

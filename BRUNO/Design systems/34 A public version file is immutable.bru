@@ -1,0 +1,22 @@
+meta {
+  name: 34 A public version file is immutable
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/api/v1/public/ds/ds-{{run}}/1.2.0/tokens.css
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("the exact text that was published", function () {
+    expect(res.body).to.equal(":root{--a:3}");
+    expect(res.getHeader("cache-control")).to.include("immutable");
+  });
+}

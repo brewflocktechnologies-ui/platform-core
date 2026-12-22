@@ -1,0 +1,27 @@
+meta {
+  name: 19 Publish 1.1.0
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/versions
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"version": "1.1.0", "canonicalVersion": "1.1.0", "reason": "PUBLISH", "label": "Bruno", "input": {"z": 1, "a": 2}, "tokensCss": ":root{--a:1}", "tokensJson": "{\"a\":1}", "manifestJson": "{\"v\":\"1.1.0\"}"}
+}
+
+assert {
+  res.status: eq 201
+}

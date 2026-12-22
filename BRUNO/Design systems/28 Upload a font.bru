@@ -1,0 +1,33 @@
+meta {
+  name: 28 Upload a font
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/api/v1/design-fonts
+  body: file
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+  Content-Type: font/woff2
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:file {
+  file: @file(fixtures/test.woff2) @contentType(font/woff2)
+}
+
+script:post-response {
+  bru.setVar("fontSha", res.body.sha256);
+}
+
+assert {
+  res.status: eq 201
+  res.body.published: eq false
+}

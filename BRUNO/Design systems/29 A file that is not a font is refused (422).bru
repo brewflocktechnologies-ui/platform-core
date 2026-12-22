@@ -1,0 +1,29 @@
+meta {
+  name: 29 A file that is not a font is refused (422)
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{baseUrl}}/api/v1/design-fonts
+  body: text
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+  Content-Type: font/woff2
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:text {
+  this is not a font
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq DESIGN_FONT_INVALID
+}

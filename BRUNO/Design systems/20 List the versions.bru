@@ -1,0 +1,25 @@
+meta {
+  name: 20 List the versions
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/api/v1/design-systems/ds-{{run}}/versions
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{dsId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.versions.length: eq 2
+  res.body.versions[0].version: eq 1.1.0
+}
