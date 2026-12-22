@@ -1,0 +1,27 @@
+meta {
+  name: 08 F Tesla admin
+  type: http
+  seq: 127
+}
+
+post {
+  url: {{baseUrl}}/api/v1/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"userId": "d3fea710-269b-45c5-8b5b-5c394c84c80d", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+}

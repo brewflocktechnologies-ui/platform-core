@@ -1,0 +1,21 @@
+meta {
+  name: A6 b Me as Sriniketh
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{sriniToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

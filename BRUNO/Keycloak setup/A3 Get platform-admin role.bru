@@ -1,0 +1,21 @@
+meta {
+  name: A3 Get platform-admin role
+  type: http
+  seq: 3
+}
+
+get {
+  url: http://localhost:8180/admin/realms/platform-dev/roles/platform-admin
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

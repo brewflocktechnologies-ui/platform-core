@@ -1,0 +1,27 @@
+meta {
+  name: 11 H org madhu
+  type: http
+  seq: 133
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/f0d9aec4-651e-4419-ba16-fbda058dbcfc/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"userId": "9ada9f5a-cec1-4800-8539-8b23f8f83ebb", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+}

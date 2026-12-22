@@ -1,0 +1,28 @@
+meta {
+  name: 23 D Enrol the agent
+  type: http
+  seq: 123
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/d9ea1875-9812-4aa9-8f06-bfbe2b78ba1a/agents/6cf7df20-d4e0-474d-b65c-b8cb1f1932e8
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"maxConcurrent": 3}
+}
+
+assert {
+  res.status: eq 200
+  res.body.maxConcurrent: eq 3
+}

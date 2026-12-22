@@ -1,0 +1,26 @@
+meta {
+  name: A3 b Get platform-admin role
+  type: http
+  seq: 10
+}
+
+get {
+  url: http://localhost:8180/admin/realms/platform-dev/users?email=sriniketh@brewflock.com&exact=true
+  body: none
+  auth: bearer
+}
+
+params:query {
+  email: sriniketh@brewflock.com
+  exact: true
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

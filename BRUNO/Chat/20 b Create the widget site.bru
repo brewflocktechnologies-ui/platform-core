@@ -1,0 +1,32 @@
+meta {
+  name: 20 b Create the widget site
+  type: http
+  seq: 96
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/5a105b94-86e1-415c-8089-64bfcc537063/widget-sites
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"inboxId": "d90952c3-4269-4848-ac16-b38209634d88", "name": "TI Web", "allowedOrigins": ["http://tesla-india.platform.localhost"], "allowAnonymous": true}
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("siteId", res.body.id);
+  bru.setVar("widgetKey", res.body.publicKey);
+}

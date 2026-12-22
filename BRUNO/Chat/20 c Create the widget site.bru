@@ -1,0 +1,32 @@
+meta {
+  name: 20 c Create the widget site
+  type: http
+  seq: 99
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/c66768f1-9de3-4f9c-9055-e3a4e02664dc/widget-sites
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"inboxId": "9cbd43c5-210e-44bc-8200-4c6a07ac0ffa", "name": "TE Web", "allowedOrigins": ["http://tesla-europe.platform.localhost"], "allowAnonymous": true}
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("siteId", res.body.id);
+  bru.setVar("widgetKey", res.body.publicKey);
+}

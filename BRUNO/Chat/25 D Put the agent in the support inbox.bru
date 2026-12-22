@@ -1,0 +1,27 @@
+meta {
+  name: 25 D Put the agent in the support inbox
+  type: http
+  seq: 124
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/d9ea1875-9812-4aa9-8f06-bfbe2b78ba1a/inboxes/bd4c7a8f-db19-4df3-970a-e29d1003fb7b/agents/6cf7df20-d4e0-474d-b65c-b8cb1f1932e8
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"enabled": true}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,21 @@
+meta {
+  name: A6 I Me as Tesla admin
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{teToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

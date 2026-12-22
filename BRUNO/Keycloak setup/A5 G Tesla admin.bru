@@ -1,0 +1,28 @@
+meta {
+  name: A5 G Tesla admin
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{tokenUrl}}
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: platform-core
+  client_secret: {{process.env.PLATFORM_CORE_CLIENT_SECRET}}
+  username: tesla.europe.admin@brewflock.com
+  password: {{agentPassword}}
+  scope: openid
+}
+
+vars:post-response {
+  europeToken: res.body.access_token
+}
+
+assert {
+  res.status: eq 200
+}

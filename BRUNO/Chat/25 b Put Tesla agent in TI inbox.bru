@@ -1,0 +1,27 @@
+meta {
+  name: 25 b Put Tesla agent in TI inbox
+  type: http
+  seq: 106
+}
+
+put {
+  url: {{baseUrl}}/api/v1/chat/workspaces/5a105b94-86e1-415c-8089-64bfcc537063/inboxes/d90952c3-4269-4848-ac16-b38209634d88/agents/23b0c4a6-89ac-49e2-b4e5-9c025528bd1d
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"enabled": true}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,28 @@
+meta {
+  name: A1 Keycloak admin token
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:8180/realms/master/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: inherit
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: admin-cli
+  username: admin
+  password: {{keycloakAdminPassword}}
+}
+
+vars:post-response {
+  kcAdninToken: res.body.access_token
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

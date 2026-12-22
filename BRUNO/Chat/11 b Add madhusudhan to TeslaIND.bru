@@ -1,0 +1,27 @@
+meta {
+  name: 11 b Add madhusudhan to TeslaIND
+  type: http
+  seq: 100
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/b3dc4164-af9c-4a9a-9839-a7ed132c1ae4/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"userId": "178b8ef8-702c-4d76-9dd7-797e1745fbd2", "role": "ADMIN"}
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,32 @@
+meta {
+  name: A2 b Set last name
+  type: http
+  seq: 5
+}
+
+put {
+  url: http://localhost:8180/admin/realms/platform-dev/users/8892bec2-db49-4888-ac5a-96d5e39a81bd
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  {
+    "username": "madhusudhan@brewflock.com",
+    "email": "madhusudhan@brewflock.com",
+    "firstName": "Madhusudhan",
+    "lastName": "MP",
+    "enabled": true,
+    "emailVerified": true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

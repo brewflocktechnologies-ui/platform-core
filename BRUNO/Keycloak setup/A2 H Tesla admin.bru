@@ -1,0 +1,39 @@
+meta {
+  name: A2 H Tesla admin
+  type: http
+  seq: 25
+}
+
+post {
+  url: http://localhost:8180/admin/realms/platform-dev/users
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  {
+    "username": "ti.support.admin@brewflock.com",
+    "email": "ti.support.admin@brewflock.com",
+    "firstName": "TI",
+    "lastName": "Support Admin",
+    "enabled": true,
+    "emailVerified": true,
+    "credentials": [
+      {
+        "type": "password",
+        "value": "{{agentPassword}}",
+        "temporary": false
+      }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

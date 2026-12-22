@@ -1,0 +1,32 @@
+meta {
+  name: 09 D Org Tesla India
+  type: http
+  seq: 110
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: tesla-v2-org-india-1
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"name": "Tesla India"}
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("organizationId", res.body.id);
+}
