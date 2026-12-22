@@ -1,0 +1,32 @@
+meta {
+  name: 10 b Create the workspace TeslaIND
+  type: http
+  seq: 94
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/b3dc4164-af9c-4a9a-9839-a7ed132c1ae4/workspaces
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: tesla-ws-india-1
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"name": "TI Support"} 
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("workspaceId", res.body.id);
+}

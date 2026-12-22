@@ -1,0 +1,39 @@
+meta {
+  name: A2 F Tesla admin copy
+  type: http
+  seq: 23
+}
+
+post {
+  url: http://localhost:8180/admin/realms/platform-dev/users
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  {
+    "username": "tesla.india.admin@brewflock.com",
+    "email": "tesla.india.admin@brewflock.com",
+    "firstName": "Tesla",
+    "lastName": "India Admin",
+    "enabled": true,
+    "emailVerified": true,
+    "credentials": [
+      {
+        "type": "password",
+        "value": "{{agentPassword}}",
+        "temporary": false
+      }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

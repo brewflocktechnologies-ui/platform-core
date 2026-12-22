@@ -1,0 +1,27 @@
+meta {
+  name: 13 b Add the madhusudhan to TI Support
+  type: http
+  seq: 101
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/5a105b94-86e1-415c-8089-64bfcc537063/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"userId": "178b8ef8-702c-4d76-9dd7-797e1745fbd2", "role": "ADMIN"}
+}
+
+assert {
+  res.status: eq 200
+}

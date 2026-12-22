@@ -1,0 +1,31 @@
+meta {
+  name: 06 b Create the tenant Tesla
+  type: http
+  seq: 87
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: tesla-tenant-1
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"tenantKey": "tesla", "name": "Tesla", "ownerUserId": "178b8ef8-702c-4d76-9dd7-797e1745fbd2"}
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("tenantId", res.body.id);
+}

@@ -1,0 +1,32 @@
+meta {
+  name: 10 c Create the workspace TeslaEUR
+  type: http
+  seq: 97
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/007427ec-7698-4977-b24a-25fb822e5a0b/workspaces
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: tesla-ws-europe-1
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"name": "TE Support"} 
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("workspaceId", res.body.id);
+}

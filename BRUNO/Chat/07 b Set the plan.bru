@@ -1,0 +1,23 @@
+meta {
+  name: 07 b Set the plan
+  type: http
+  seq: 89
+}
+
+put {
+  url: {{baseUrl}}/api/v1/tenants/462a4cb4-8503-4402-b4de-148006668f2d/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"plan": "ENTERPRISE", "status": "ACTIVE"}
+}
+
+assert {
+  res.status: eq 200
+}

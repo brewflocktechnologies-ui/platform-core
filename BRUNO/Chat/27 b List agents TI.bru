@@ -1,0 +1,24 @@
+meta {
+  name: 27 b List agents TI
+  type: http
+  seq: 107
+}
+
+get {
+  url: {{baseUrl}}/api/v1/chat/workspaces/5a105b94-86e1-415c-8089-64bfcc537063/agents
+  body: none
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 1
+}

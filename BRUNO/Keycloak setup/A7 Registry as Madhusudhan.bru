@@ -1,0 +1,25 @@
+meta {
+  name: A7 Registry as Madhusudhan
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tenants?size=100
+  body: none
+  auth: bearer
+}
+
+params:query {
+  size: 100
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

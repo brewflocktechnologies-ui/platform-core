@@ -1,0 +1,23 @@
+meta {
+  name: 07 c Set the plan Tesla v2
+  type: http
+  seq: 109
+}
+
+put {
+  url: {{baseUrl}}/api/v1/tenants/d0fba747-5753-47ff-97bb-a2530ca7cf21/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"plan": "ENTERPRISE", "status": "ACTIVE"}
+}
+
+assert {
+  res.status: eq 200
+}

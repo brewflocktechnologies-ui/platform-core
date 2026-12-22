@@ -1,0 +1,21 @@
+meta {
+  name: A6 c Me as Tesla agent
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{agentToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

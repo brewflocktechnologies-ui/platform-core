@@ -1,0 +1,27 @@
+meta {
+  name: 13 D WS Madhu
+  type: http
+  seq: 119
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/d9ea1875-9812-4aa9-8f06-bfbe2b78ba1a/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"userId": "b3034c85-618b-4af0-b600-fa069097057b", "role": "ADMIN"}
+}
+
+assert {
+  res.status: eq 200
+}

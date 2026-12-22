@@ -1,0 +1,39 @@
+meta {
+  name: A2 b Create platform admin 2
+  type: http
+  seq: 9
+}
+
+post {
+  url: http://localhost:8180/admin/realms/platform-dev/users
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  {
+    "username": "sriniketh@brewflock.com",
+    "email": "sriniketh@brewflock.com",
+    "firstName": "Sriniketh",
+    "lastName": "R",
+    "enabled": true,
+    "emailVerified": true,
+    "credentials": [
+      {
+        "type": "password",
+        "value": "{{platformAdminPassword}}",
+        "temporary": false
+      }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

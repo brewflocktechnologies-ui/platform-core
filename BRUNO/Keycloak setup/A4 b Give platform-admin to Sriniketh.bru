@@ -1,0 +1,30 @@
+meta {
+  name: A4 b Give platform-admin to Sriniketh
+  type: http
+  seq: 11
+}
+
+post {
+  url: http://localhost:8180/admin/realms/platform-dev/users/8a982d32-05e1-43fa-ac93-0125f6596225/role-mappings/realm
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  [
+    {
+      "id": "3347da35-4189-480d-a0f7-cc2d6975e316",
+      "name": "platform-admin"
+    }
+  ]
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

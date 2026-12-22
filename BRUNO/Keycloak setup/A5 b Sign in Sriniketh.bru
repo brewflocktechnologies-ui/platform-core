@@ -1,0 +1,34 @@
+meta {
+  name: A5 b Sign in Sriniketh
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{tokenUrl}}
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: platform-core
+  client_secret: {{process.env.PLATFORM_CORE_CLIENT_SECRET}}
+  username: sriniketh@brewflock.com
+  password: {{platformAdminPassword}}
+  scope: openid
+}
+
+vars:post-response {
+  sriniToken: res.body.access_token
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  // In memory only: tokens are never written into the collection
+  bru.setVar("accessToken", res.body.access_token);
+  bru.setVar("idToken", res.body.id_token);
+}

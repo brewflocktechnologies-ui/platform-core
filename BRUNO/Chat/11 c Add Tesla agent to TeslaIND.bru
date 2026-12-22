@@ -1,0 +1,27 @@
+meta {
+  name: 11 c Add Tesla agent to TeslaIND
+  type: http
+  seq: 100
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/d9ea1875-9812-4aa9-8f06-bfbe2b78ba1a/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: 462a4cb4-8503-4402-b4de-148006668f2d
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"userId": "23b0c4a6-89ac-49e2-b4e5-9c025528bd1d", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+}

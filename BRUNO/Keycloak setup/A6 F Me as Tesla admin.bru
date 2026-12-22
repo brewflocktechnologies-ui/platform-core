@@ -1,0 +1,21 @@
+meta {
+  name: A6 F Me as Tesla admin
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{indiaToken}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

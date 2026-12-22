@@ -1,0 +1,31 @@
+meta {
+  name: 15 E Create support inbox TE
+  type: http
+  seq: 115
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/ae3e50d7-9265-4664-8958-5f6c27b6bf71/inboxes
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"code": "te-support", "name": "TE Support"}
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("inboxId", res.body.id);
+}

@@ -1,0 +1,32 @@
+meta {
+  name: 20 E WEB TE
+  type: http
+  seq: 117
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/workspaces/ae3e50d7-9265-4664-8958-5f6c27b6bf71/widget-sites
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: d0fba747-5753-47ff-97bb-a2530ca7cf21
+}
+
+auth:bearer {
+  token: {{madhuToken}}
+}
+
+body:json {
+  {"inboxId": "ada4b1aa-9e2c-4ef0-9a75-f82193f49c37", "name": "TE Web", "allowedOrigins": ["http://tesla-europe.platform.localhost"], "allowAnonymous": true}
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("siteId", res.body.id);
+  bru.setVar("widgetKey", res.body.publicKey);
+}

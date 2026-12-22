@@ -1,0 +1,30 @@
+meta {
+  name: A4 Give platform-admin to Madhusudan
+  type: http
+  seq: 4
+}
+
+post {
+  url: http://localhost:8180/admin/realms/platform-dev/users/8892bec2-db49-4888-ac5a-96d5e39a81bd/role-mappings/realm
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  [
+    {
+      "id": "3347da35-4189-480d-a0f7-cc2d6975e316",
+      "name": "platform-admin"
+    }
+  ]
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

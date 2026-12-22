@@ -1,0 +1,39 @@
+meta {
+  name: A2 c Create agent Tesla
+  type: http
+  seq: 15
+}
+
+post {
+  url: http://localhost:8180/admin/realms/platform-dev/users
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{kcAdninToken}}
+}
+
+body:json {
+  {
+    "username": "tesla.agent1@brewflock.com",
+    "email": "tesla.agent1@brewflock.com",
+    "firstName": "Tesla",
+    "lastName": "Agent1",
+    "enabled": true,
+    "emailVerified": true,
+    "credentials": [
+      {
+        "type": "password",
+        "value": "{{agentPassword}}",
+        "temporary": false
+      }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}
