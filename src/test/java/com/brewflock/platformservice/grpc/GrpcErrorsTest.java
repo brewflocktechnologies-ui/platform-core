@@ -32,6 +32,17 @@ class GrpcErrorsTest {
     }
 
     @Test
+    void theKindTravelsSoThatConflictAndUnprocessableDiffer() throws Exception {
+        for (var kind : DomainException.Kind.values()) {
+            var answer = errors.handleException(new DomainException(kind, "No"));
+
+            var info = StatusProto.fromThrowable(answer).getDetails(0).unpack(ErrorInfo.class);
+            assertThat(info.getMetadataMap()).containsEntry("kind", kind.name());
+            assertThat(info.getReason()).isEqualTo(kind.name());
+        }
+    }
+
+    @Test
     void securityRefusalsAreLeftToSpringSecurity() {
         assertThat(errors.handleException(new AccessDeniedException("no"))).isNull();
     }

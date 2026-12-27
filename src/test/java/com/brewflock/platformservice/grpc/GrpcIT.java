@@ -116,6 +116,16 @@ class GrpcIT {
     }
 
     @Test
+    void acceptsAsMuchMetadataAsRestAcceptsHeaders() {
+        var padding = new io.grpc.Metadata();
+        padding.put(io.grpc.Metadata.Key.of("x-padding", io.grpc.Metadata.ASCII_STRING_MARSHALLER), "x".repeat(9_000));
+        var stub = identity(owner.token()).withInterceptors(
+                io.grpc.stub.MetadataUtils.newAttachHeadersInterceptor(padding));
+
+        assertThat(stub.getMe(GetMeRequest.getDefaultInstance()).getUserId()).isEqualTo(owner.userId());
+    }
+
+    @Test
     void healthNeedsNoToken() {
         var health = HealthGrpc.newBlockingStub(channel).check(HealthCheckRequest.getDefaultInstance());
 

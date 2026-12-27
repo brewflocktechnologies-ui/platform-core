@@ -13,10 +13,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.grpc.server.exception.GrpcExceptionHandler;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Component;
 
-/** The gRPC twin of the REST problem details. A problem's {@code code} travels as an ErrorInfo reason. */
+/**
+ * The gRPC twin of the REST problem details. Every refusal carries an ErrorInfo: the problem's {@code code}, or
+ * else its kind, as the reason, and the kind in the metadata (CONFLICT and UNPROCESSABLE share a status).
+ */
 @Component
 class GrpcErrors implements GrpcExceptionHandler {
 
@@ -29,6 +33,11 @@ class GrpcErrors implements GrpcExceptionHandler {
             case DuplicateKeyException _ -> Status.ALREADY_EXISTS.withDescription("It already exists").asException();
             case PessimisticLockingFailureException _ ->
                     Status.ABORTED.withDescription("Changed by someone else: try again").asException();
+            // The signing keys could not be fetched: REST answers 500. UNAUTHENTICATED would ask for a new sign-in
+            case AuthenticationServiceException _ -> {
+                log.error("Could not check an access token", failure);
+                yield Status.UNAVAILABLE.withDescription("Sign-in cannot be checked: try again").asException();
+            }
             // Spring Security's own handler answers these; a status is already one
             case AuthenticationException _, AccessDeniedException _, StatusRuntimeException _ -> null;
             case StatusException e -> e;
@@ -51,9 +60,11 @@ class GrpcErrors implements GrpcExceptionHandler {
         var answer = com.google.rpc.Status.newBuilder()
                 .setCode(status.getCode().value())
                 .setMessage(e.getMessage());
-        if (e.code() != null) {
-            answer.addDetails(Any.pack(ErrorInfo.newBuilder().setReason(e.code()).setDomain("platform-core").build()));
-        }
+        answer.addDetails(Any.pack(ErrorInfo.newBuilder()
+                .setReason(e.code() != null ? e.code() : e.kind().name())
+                .setDomain("platform-core")
+                .putMetadata("kind", e.kind().name())
+                .build()));
         return StatusProto.toStatusException(answer.build());
     }
 }
