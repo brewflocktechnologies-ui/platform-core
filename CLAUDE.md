@@ -109,7 +109,8 @@ UPDATE platform.chat_pending_work SET due_at = now() WHERE tenant_id = '<tenant>
 
 ## gRPC
 
-Tenancy, organization and `GetMe` are also served over gRPC (`src/main/proto`, port `GRPC_PORT` 9095, gateway
+Every operation the web apps call through the BFF is also served over gRPC, 76 RPCs: identity, tenancy,
+organization, entitlement, feature and chat staff (`src/main/proto`, port `GRPC_PORT` 9095, gateway
 `grpc.platform.localhost`, not public on stage). `config/GrpcSecurityConfig` refuses every RPC it does not list,
 and repeats the platform-administrator rule that REST has by URL. Adapters validate what controllers validate and
 hold no rule. `GRPC_REFLECTION_ENABLED` is off by default. Read the `grpc-adapters` skill before changing it.

@@ -1,6 +1,7 @@
 // Calls platform-core's gRPC API from Go and checks the answers and refusals. It only reads, except that the
 // first call provisions the token's user. CREATE=1 also creates one organization in TENANT_ID and, with
-// ADMIN_TOKEN, a tenant in which it calls every tenancy and organization operation (walk.go).
+// ADMIN_TOKEN, a tenant in which it calls every tenancy and organization operation (walk.go), and in another every chat, subscription, feature and user-search
+// operation (walkchat.go; REST_URL is where the widget's REST routes are, http://127.0.0.1:18391 by default).
 //
 //	TOKEN=<access token> [ADMIN_TOKEN=<platform administrator's>] [GRPC_TARGET=127.0.0.1:80] [GRPC_AUTHORITY=grpc.platform.localhost] go run .
 package main
@@ -52,7 +53,7 @@ func main() {
 	}
 	defer connection.Close()
 
-	root, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	root, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	signedIn := metadata.AppendToOutgoingContext(root, "authorization", "Bearer "+os.Getenv("TOKEN"))
 
@@ -138,6 +139,8 @@ func main() {
 		through := grpc.ClientConnInterface(connection)
 		walk(&through, signedIn, metadata.AppendToOutgoingContext(root, "authorization", "Bearer "+admin),
 			me.GetUserId())
+		walkChat(connection, signedIn, metadata.AppendToOutgoingContext(root, "authorization", "Bearer "+admin),
+			me.GetUserId(), me.GetEmail())
 	}
 
 	if failed {

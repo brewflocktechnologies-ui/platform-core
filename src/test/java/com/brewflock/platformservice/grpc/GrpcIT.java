@@ -65,6 +65,8 @@ class GrpcIT {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         TestIssuer.register(registry);
+        // Cached contexts stay alive: their workers would take the chat tests' work on the shared database
+        registry.add("app.chat.workers-enabled", () -> "false");
     }
 
     private record Person(String token, String userId) {
@@ -218,17 +220,19 @@ class GrpcIT {
                 .map(method -> method.getMethodDescriptor())
                 .filter(method -> method.getFullMethodName().startsWith("platform."))
                 .toList();
-        assertThat(ours).hasSize(41);
+        assertThat(ours).hasSize(76);
 
         for (var method : ours) {
             String name = method.getFullMethodName();
             assertThat(call(method, null)).as(name).isEqualTo(Status.Code.UNAUTHENTICATED);
             var asUser = call(method, owner.token());
-            if (name.startsWith("platform.tenancy.v1.TenantRegistryService/")) {
+            if (name.startsWith("platform.tenancy.v1.TenantRegistryService/")
+                    || name.startsWith("platform.entitlement.v1.SubscriptionService/")
+                    || name.equals("platform.identity.v1.IdentityService/SearchUsers")) {
                 assertThat(asUser).as(name).isEqualTo(Status.Code.PERMISSION_DENIED);
             } else {
                 // An empty request is answered or found invalid: either way the rule let it through
-                assertThat(asUser).as(name).isIn(Status.Code.OK, Status.Code.INVALID_ARGUMENT);
+                assertThat(asUser).as(name).isIn(Status.Code.OK, Status.Code.INVALID_ARGUMENT, Status.Code.NOT_FOUND);
             }
         }
     }

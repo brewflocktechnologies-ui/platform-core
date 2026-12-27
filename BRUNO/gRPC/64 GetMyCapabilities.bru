@@ -1,0 +1,34 @@
+meta {
+  name: 64 GetMyCapabilities
+  type: grpc
+  seq: 64
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.feature.v1.FeatureService/GetMyCapabilities
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{chatTenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

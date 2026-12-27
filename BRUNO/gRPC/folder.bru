@@ -9,4 +9,7 @@ docs {
   REST on its first run, and 08 one organization in it.
   Requests 15 on call every other tenancy and organization operation, in a new tenant each run (tenants cannot
   be deleted).
+  Requests 52 on call the chat, subscription, feature and user-search operations in a new tenant each run; the
+  customer side of chat is the widget's REST API. An offer lasts 30 s and a heartbeat 45 s, so when sending
+  them by hand, do not pause between the heartbeat and Disconnect.
 }

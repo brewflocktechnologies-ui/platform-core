@@ -1,0 +1,31 @@
+meta {
+  name: 53 Chat tenant (REST)
+  type: http
+  seq: 53
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tenants
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: grpc-chat-{{chatRun}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"tenantKey": "grpc-chat-{{chatRun}}", "name": "gRPC chat", "ownerUserId": "{{adminUserId}}"}
+}
+
+script:post-response {
+  bru.setVar("chatTenantId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

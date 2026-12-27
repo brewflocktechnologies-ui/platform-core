@@ -26,6 +26,8 @@ class GrpcKeysDownIT {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         TestIssuer.register(registry);
+        // Cached contexts stay alive: their workers would take the chat tests' work on the shared database
+        registry.add("app.chat.workers-enabled", () -> "false");
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", () -> "http://127.0.0.1:1/certs");
     }
 

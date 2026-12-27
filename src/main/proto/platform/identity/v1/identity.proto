@@ -9,6 +9,9 @@ option java_package = "com.brewflock.contracts.identity.v1";
 service IdentityService {
   // The signed-in platform user, created on the first call. REST: GET /api/v1/me
   rpc GetMe(GetMeRequest) returns (GetMeResponse);
+  // Active users whose e-mail starts with q, at most 20. Platform administrators only.
+  // REST: GET /api/v1/platform/users
+  rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse);
 }
 
 message GetMeRequest {}
@@ -18,4 +21,19 @@ message GetMeResponse {
   optional string display_name = 2;
   optional string email = 3;
   string status = 4;
+}
+
+message SearchUsersRequest {
+  // Not blank, 2 to 100 characters
+  string q = 1;
+}
+
+message UserHit {
+  string id = 1;
+  optional string display_name = 2;
+  optional string email = 3;
+}
+
+message SearchUsersResponse {
+  repeated UserHit items = 1;
 }

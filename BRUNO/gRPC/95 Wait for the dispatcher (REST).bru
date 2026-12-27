@@ -1,0 +1,19 @@
+meta {
+  name: 95 Wait for the dispatcher (REST)
+  type: http
+  seq: 95
+}
+
+get {
+  url: {{baseUrl}}/actuator/health
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  await bru.sleep(2500);
+}
+
+assert {
+  res.status: eq 200
+}

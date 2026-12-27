@@ -59,3 +59,11 @@ Verify: Go client through the gateway, including refusal codes and a deadline; i
 All 35 remaining tenancy and organization operations are served, so 41 RPCs in all. The user chose one module
 first, then a review. Still REST only: entitlement, feature, design-system administration, chat staff, user search
 (`/platform/users`), and by design the chat widget and public design routes.
+
+## Everything the web apps call (2026-12-28)
+
+76 RPCs: the 41 above plus platform user search, subscription (2), capabilities and support settings (3) and chat
+staff (29). Every refusal carries an ErrorInfo with the refusal's `kind`. REST only, because no web app calls them
+through the BFF or they are for browsers: widget and public design routes, design-system administration, two
+feature reads and a widget site's settings.
+

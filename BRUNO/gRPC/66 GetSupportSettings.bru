@@ -1,0 +1,32 @@
+meta {
+  name: 66 GetSupportSettings
+  type: grpc
+  seq: 66
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.feature.v1.FeatureService/GetSupportSettings
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "tenant_id": "{{chatTenantId}}"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

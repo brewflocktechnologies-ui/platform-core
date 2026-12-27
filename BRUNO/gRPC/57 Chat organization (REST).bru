@@ -1,0 +1,32 @@
+meta {
+  name: 57 Chat organization (REST)
+  type: http
+  seq: 57
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: grpc-chat-{{chatRun}}-org
+  X-Tenant-ID: {{chatTenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Chat"}
+}
+
+script:post-response {
+  bru.setVar("chatOrgId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}
