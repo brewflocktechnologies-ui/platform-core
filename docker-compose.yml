@@ -18,6 +18,9 @@ services:
     container_name: platform-core-service
     environment:
       PORT: "8080"
+      # gRPC, reached through the gateway at grpc.platform.localhost or by container name on the network
+      GRPC_PORT: "9095"
+      GRPC_REFLECTION_ENABLED: ${GRPC_REFLECTION_ENABLED:-false}
       # Inside Docker the database is reached by its container name, not localhost.
       DB_URL: "jdbc:postgresql://platform-db-local:5432/${DB_NAME:-platform}?ApplicationName=platform-core-service&socketTimeout=90&reWriteBatchedInserts=true"
       DB_USER: ${DB_USER:?Set DB_USER in .env}
@@ -70,10 +73,20 @@ services:
       - traefik.http.routers.platform-core.priority=10
       # Requests at most 64 KiB (413): no JSON of this API is larger, and validating a huge one costs CPU
       - traefik.http.routers.platform-core.middlewares=platform-core-body
+      # Named because the container has a second service (gRPC)
+      - traefik.http.routers.platform-core.service=platform-core
       - traefik.http.middlewares.platform-core-body.buffering.maxRequestBodyBytes=65536
       - traefik.http.services.platform-core.loadbalancer.server.port=8080
       - traefik.http.services.platform-core.loadbalancer.healthcheck.path=/actuator/health/readiness
       - traefik.http.services.platform-core.loadbalancer.healthcheck.interval=10s
+      # gRPC: HTTP/2 without TLS to port 9095. The application limits a message to 64 KiB; no buffering
+      # middleware, which would hold back gRPC's trailers. Not in docker-compose.stage.yml: not public there
+      - traefik.http.routers.platform-core-grpc.rule=Host(`grpc.platform.localhost`)
+      - traefik.http.routers.platform-core-grpc.entrypoints=web
+      - traefik.http.routers.platform-core-grpc.priority=10
+      - traefik.http.routers.platform-core-grpc.service=platform-core-grpc
+      - traefik.http.services.platform-core-grpc.loadbalancer.server.port=9095
+      - traefik.http.services.platform-core-grpc.loadbalancer.server.scheme=h2c
       # Chat's public routes: limited per source address (429), requests at most 16 KiB (413). Keep in step with
       # INFRA/platform-infra/traefik/routes/platform-core.yml
       - traefik.http.routers.platform-core-widget.rule=Host(`api.platform.localhost`) && PathPrefix(`/api/v1/chat/widget`)

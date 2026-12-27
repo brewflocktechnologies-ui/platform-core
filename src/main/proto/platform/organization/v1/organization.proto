@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package platform.organization.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/brewflocktechnologies-ui/platform-core/gen/platform/organization/v1;organizationv1";
+option java_multiple_files = true;
+option java_package = "com.brewflock.contracts.organization.v1";
+
+// Every call names the tenant in the metadata entry x-tenant-id; it only selects, membership is checked.
+service OrganizationService {
+  // REST: GET /api/v1/organizations
+  rpc ListOrganizations(ListOrganizationsRequest) returns (ListOrganizationsResponse);
+  // REST: GET /api/v1/organizations/{id}
+  rpc GetOrganization(GetOrganizationRequest) returns (GetOrganizationResponse);
+  // REST: POST /api/v1/organizations. Safe to repeat with the same idempotency_key.
+  rpc CreateOrganization(CreateOrganizationRequest) returns (CreateOrganizationResponse);
+}
+
+enum OrganizationStatus {
+  ORGANIZATION_STATUS_UNSPECIFIED = 0;
+  ORGANIZATION_STATUS_ACTIVE = 1;
+  ORGANIZATION_STATUS_SUSPENDED = 2;
+  ORGANIZATION_STATUS_ARCHIVED = 3;
+}
+
+message Organization {
+  string id = 1;
+  string name = 2;
+  OrganizationStatus status = 3;
+  google.protobuf.Timestamp create_time = 4;
+}
+
+message ListOrganizationsRequest {
+  int32 page = 1;
+  // 1 to 100; 20 when absent
+  optional int32 size = 2;
+}
+
+message ListOrganizationsResponse {
+  repeated Organization items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message GetOrganizationRequest {
+  string organization_id = 1;
+}
+
+message GetOrganizationResponse {
+  Organization organization = 1;
+}
+
+message CreateOrganizationRequest {
+  // 8 to 128 characters
+  string idempotency_key = 1;
+  // Not blank, at most 200 characters
+  string name = 2;
+}
+
+message CreateOrganizationResponse {
+  Organization organization = 1;
+  // False when this idempotency_key had already created it
+  bool created = 2;
+}

@@ -1,0 +1,2029 @@
+# Mission: Production-grade gRPC + Protobuf migration for platform-core
+
+Act as a Principal Java Architect, Spring Boot Modulith Specialist, gRPC/Protobuf Architect, PostgreSQL Engineer, Distributed Systems Engineer and QA Automation Lead.
+
+You are responsible for migrating the existing `platform-core` application to expose production-grade gRPC APIs using Protocol Buffers, while preserving all existing business functionality, PostgreSQL persistence behaviour and REST API compatibility.
+
+This is an engineering migration, not a greenfield project.
+
+You must:
+
+1. Thoroughly inspect and understand the existing application.
+2. Research the latest compatible official Spring Boot gRPC implementation.
+3. Use Claude Code's multi-agent capabilities for independent codebase analysis and validation.
+4. Create reusable project-level engineering skills.
+5. Produce an architecture and migration plan before modifying application code.
+6. Implement incrementally.
+7. Validate existing functionality before and after migration.
+8. Verify Java and Go Protobuf interoperability.
+9. Provide a complete Definition of Done and evidence-based engineering report.
+
+Do not claim production readiness simply because the application compiles.
+
+---
+
+# 1. Project context
+
+Existing application:
+
+`platform-core`
+
+Current technology:
+
+- Spring Boot 4.x
+- Java 25
+- PostgreSQL
+- Spring Boot Modulith architecture
+- Existing REST APIs
+- Existing business modules
+- Existing database and Flyway migrations
+
+Target architecture:
+
+```text
+platform-core/
+│
+├── Existing Spring Boot Modulith
+│
+├── Existing REST APIs
+│
+├── NEW gRPC / Protobuf APIs
+│
+├── Existing PostgreSQL persistence
+│
+├── Existing Flyway migrations
+│
+├── Existing domain and application services
+│
+├── NEW gRPC transport adapters
+│
+└── NEW Protobuf contract definitions
+```
+
+External consumers:
+
+- `platform-bff` – existing Java BFF, potentially being replaced by Go.
+- `platform-adminbff` – Go-Kratos BFF.
+- Future internal platform services.
+- Future channel and AI orchestration integrations.
+
+The target communication model:
+
+```text
+Frontend applications
+        |
+        v
+Go BFF
+        |
+        | gRPC / HTTP2 / Protobuf
+        v
+platform-core
+        |
+        +---- Identity module
+        +---- Tenant module
+        +---- Organization module
+        +---- Workspace module
+        +---- Channel module
+        +---- Customer module
+        +---- Conversation module
+        +---- Messaging module
+        +---- Routing module
+        +---- Assignment module
+        +---- Human/AI Agent module
+        +---- Handoff module
+        +---- Audit module
+        |
+        v
+PostgreSQL
+```
+
+The actual module names and boundaries must be discovered from the repository. Do not assume every module listed here exists.
+
+# 2. Non-negotiable migration principles
+
+## 2.1 Preserve existing business functionality
+
+Existing Java code is the source of truth.
+
+Do not redesign domain behaviour while introducing gRPC.
+
+Preserve:
+
+- All current business use cases.
+- All REST endpoints.
+- REST request and response contracts.
+- REST status codes and errors.
+- Authentication and authorization.
+- Tenant isolation.
+- Validation rules.
+- PostgreSQL database schema.
+- Flyway migration history.
+- Transaction boundaries.
+- Domain events.
+- Transactional event publication.
+- Existing integration behaviour.
+- Existing module boundaries.
+- Existing audit behaviour.
+- Existing idempotency and concurrency rules.
+
+Do not remove existing REST controllers during this task.
+
+## 2.2 Add gRPC as an additional inbound adapter
+
+The application will temporarily support both transports:
+
+```text
+          REST Clients
+               |
+               v
+       Existing REST Adapter
+               |
+               v
+       Application Use Cases
+               ^
+               |
+        New gRPC Adapter
+               ^
+               |
+         Go BFF Clients
+```
+
+Both REST and gRPC adapters must invoke the same application use cases.
+
+The gRPC layer must not contain business rules, SQL queries or independent implementations of workflows.
+
+The migration is successful only when both transports produce equivalent business outcomes.
+
+## 2.3 Preserve the Modulith architecture
+
+Do not convert the application into microservices.
+
+Do not introduce gRPC communication between modules in the same Spring Boot process.
+
+For example:
+
+```text
+Conversation module
+       |
+       v
+Assignment module
+```
+
+This remains an in-process module API or application event.
+
+The new gRPC server is an external application boundary.
+
+Preserve Spring Modulith module encapsulation, dependency rules and event-driven communication.
+
+## 2.4 PostgreSQL remains authoritative
+
+No database migration should be introduced merely because gRPC is being added.
+
+Do not:
+
+- Recreate tables.
+- Rename columns.
+- Change primary keys.
+- Change foreign keys.
+- Replace JPA entities.
+- Change transaction boundaries.
+- Introduce a new database.
+- Add direct gRPC-specific persistence.
+
+Only make database changes if the existing functional analysis proves that they are necessary.
+
+Any required database change must have a documented ADR, backward-compatibility analysis, Flyway migration and rollback/recovery strategy.
+
+---
+
+# 3. Research and technology verification
+
+Before modifying the build configuration, research the official and current technology compatibility.
+
+Use authoritative documentation, not old blog examples.
+
+## Required research
+
+### A. Spring Boot gRPC
+
+Research:
+
+- Spring Boot 4.x gRPC support.
+- Official gRPC server starter.
+- Official gRPC client starter.
+- Spring-managed gRPC service registration.
+- Protobuf Java generation.
+- gRPC Netty server.
+- TLS/mTLS.
+- Server interceptors.
+- Error mapping.
+- Health checks.
+- Reflection.
+- Metrics and tracing.
+- In-process testing.
+- Graceful shutdown.
+
+Primary reference:
+
+https://docs.spring.io/spring-boot/reference/io/grpc.html
+
+### B. Spring gRPC
+
+https://github.com/spring-projects/spring-grpc
+
+https://docs.spring.io/spring-grpc/reference/
+
+Determine the correct Spring gRPC versus Spring Boot native integration for the exact Spring Boot minor version in this repository.
+
+Important:
+
+- Identify the current Spring Boot version from the existing build.
+- Check the version compatibility documented by the official project.
+- Prefer the first-party Spring Boot integration where appropriate.
+- Do not mix incompatible Spring gRPC and Spring Boot gRPC starters.
+- Do not independently override dependency versions managed by the Spring Boot BOM without a documented reason.
+
+If the application is on Spring Boot 4.2, verify the current first-party Spring Boot gRPC starter before considering another integration.
+
+### C. Protobuf
+
+Research:
+
+- Protobuf 3 syntax.
+- Java code generation.
+- Go code generation.
+- Enum conventions.
+- Optional field semantics.
+- Well-known types.
+- Field compatibility.
+- Package versioning.
+- Generated-code management.
+
+Official documentation:
+
+https://protobuf.dev/
+
+### D. Buf
+
+Research:
+
+- Buf CLI.
+- `buf lint`.
+- `buf format`.
+- `buf generate`.
+- `buf breaking`.
+- Multi-language generation.
+- Contract compatibility policies.
+
+Official documentation:
+
+https://buf.build/docs/
+
+### E. gRPC engineering
+
+Research:
+
+- Deadline propagation.
+- Cancellation.
+- Status codes.
+- Interceptors.
+- Authentication metadata.
+- Health checking.
+- Connection lifecycle.
+- Keepalive.
+- Request-size limits.
+- Flow control.
+- Graceful shutdown.
+
+Official documentation:
+
+https://grpc.io/docs/guides/
+
+## Research deliverable
+
+Create:
+
+`docs/grpc-migration/RESEARCH_REPORT.md`
+
+Include:
+
+- Current project versions.
+- Compatible gRPC integration.
+- Exact dependencies.
+- Maven/Gradle plugin requirements.
+- Protobuf compiler requirements.
+- Buf integration.
+- Java 25 compatibility.
+- Security and observability support.
+- Testing strategy.
+- Known compatibility risks.
+- Architecture decisions.
+
+Record links to official documentation.
+
+Do not update Spring Boot, Spring Modulith or Java versions as part of this migration unless a genuine compatibility blocker requires it and an ADR explains the change.
+
+---
+
+# 4. Multi-agent execution strategy
+
+Use Claude Code multi-agent capabilities to perform parallel investigation before implementation.
+
+Use subagents or Agent Teams when available.
+
+If these capabilities are unavailable, perform the same tasks sequentially without inventing tools.
+
+The main Claude session is the architecture orchestrator and implementation owner.
+
+Subagents must initially operate in READ-ONLY mode.
+
+They must not modify production source files, build configurations or database migrations during the research phase.
+
+## Agent 1 – Spring Modulith architecture auditor
+
+Mission:
+
+Read the complete existing application.
+
+Investigate:
+
+- Application entry point.
+- Module structure.
+- Module public APIs.
+- Internal packages.
+- Module dependencies.
+- Module events.
+- Transactional events.
+- Spring Modulith configuration.
+- Architecture tests.
+- Existing module documentation.
+
+Deliver:
+
+`docs/grpc-migration/agents/MODULITH_AUDIT.md`
+
+Answer:
+
+1. What are the current business modules?
+2. Which modules expose public application APIs?
+3. Which workflows span multiple modules?
+4. Where should gRPC adapters be placed?
+5. Which package boundaries must not be violated?
+6. Are there existing cyclic dependencies?
+7. How does the application currently publish domain events?
+
+## Agent 2 – Functional and REST API auditor
+
+Mission:
+
+Enumerate existing REST functionality.
+
+Inspect:
+
+- All controllers.
+- REST endpoints.
+- Request and response DTOs.
+- Service methods.
+- Validation.
+- Error handlers.
+- Security.
+- Downstream integrations.
+- Functional tests.
+
+Produce:
+
+`docs/grpc-migration/agents/REST_FUNCTIONAL_INVENTORY.md`
+
+Build a complete endpoint-to-use-case mapping.
+
+For each operation identify:
+
+- HTTP endpoint.
+- HTTP method.
+- DTO.
+- Use case.
+- Owning module.
+- Authorization rule.
+- Database effects.
+- Transaction boundary.
+- Existing test coverage.
+- Candidate gRPC operation.
+
+## Agent 3 – Protobuf and gRPC contract architect
+
+Mission:
+
+Study the existing business use cases and propose the external gRPC contract.
+
+Do not generate a generic CRUD API merely by translating Java controller methods.
+
+Identify logical service boundaries.
+
+Candidate services, subject to actual application functionality:
+
+```text
+IdentityService
+TenantService
+OrganizationService
+WorkspaceService
+ChannelService
+CustomerService
+ConversationService
+MessagingService
+AssignmentService
+AgentService
+HandoffService
+AuditService
+```
+
+Deliver:
+
+`docs/grpc-migration/agents/PROTO_CONTRACT_DESIGN.md`
+
+Include:
+
+- Service boundaries.
+- Proposed RPC operations.
+- Request and response message designs.
+- Enum conventions.
+- Pagination.
+- Validation.
+- Error semantics.
+- Idempotency.
+- Tenant context.
+- Compatibility requirements.
+- Streaming requirements, if any.
+
+## Agent 4 – PostgreSQL and transaction auditor
+
+Mission:
+
+Inspect the actual database architecture.
+
+Investigate:
+
+- Flyway history.
+- JPA/jOOQ/JDBC persistence.
+- Aggregates.
+- Transactions.
+- Optimistic locking.
+- Unique constraints.
+- Foreign keys.
+- Tenant isolation.
+- Transactional outbox.
+- Event publication registry.
+- Idempotency.
+
+Deliver:
+
+`docs/grpc-migration/agents/PERSISTENCE_AUDIT.md`
+
+Identify which operations must maintain atomicity and which database invariants could be affected by the new transport.
+
+## Agent 5 – Testing, security and reliability architect
+
+Mission:
+
+Inspect existing validation and design additional gRPC production tests.
+
+Investigate:
+
+- Spring Security.
+- Existing authentication.
+- Authorization rules.
+- Tenant isolation.
+- Testcontainers.
+- Existing unit/integration testing.
+- Observability.
+- CI.
+- Docker Compose.
+- Health checks.
+
+Deliver:
+
+`docs/grpc-migration/agents/QUALITY_SECURITY_AUDIT.md`
+
+Produce a test matrix covering unit, integration, gRPC transport, PostgreSQL, security, concurrency and cross-language interoperability.
+
+## Multi-agent coordination rules
+
+- Assign non-overlapping read-only research.
+- Each agent owns its own report file.
+- Do not allow multiple agents to modify shared implementation files.
+- The main agent must reconcile conflicting findings.
+- The main agent owns Protobuf contracts and application integration.
+- Use agents for independent test review and security review after implementation.
+- If independent agents find conflicting architecture recommendations, resolve and document them before coding.
+
+Use this multi-agent process to save investigation time without sacrificing architecture consistency.
+
+---
+
+# 5. Create reusable project-level Claude skills
+
+Create skills inside the repository:
+
+`platform-core/.claude/skills/`
+
+Each skill must be a valid Claude Code skill with `SKILL.md`, YAML frontmatter containing `name` and `description`, activation guidance and actionable implementation instructions.
+
+Create the following skills.
+
+## Skill 1: spring-modulith-architecture
+
+Location:
+
+`.claude/skills/spring-modulith-architecture/SKILL.md`
+
+Purpose:
+
+- Understand current module boundaries.
+- Enforce module API encapsulation.
+- Verify module dependency direction.
+- Prevent cyclic dependencies.
+- Keep gRPC adapters outside domain logic.
+- Ensure application use cases are reusable by multiple transports.
+- Test module boundaries.
+- Validate transactional domain events.
+
+## Skill 2: grpc-protobuf-contract-engineering
+
+Location:
+
+`.claude/skills/grpc-protobuf-contract-engineering/SKILL.md`
+
+Purpose:
+
+- Design versioned Protobuf packages.
+- Define business-oriented RPC services.
+- Use appropriate Protobuf types.
+- Enforce enum conventions.
+- Preserve field numbers.
+- Use `reserved` for deleted fields.
+- Design backward-compatible changes.
+- Manage generated Java and Go code.
+- Run Buf lint and breaking checks.
+- Keep persistence models separate from transport DTOs.
+
+## Skill 3: spring-grpc-production
+
+Location:
+
+`.claude/skills/spring-grpc-production/SKILL.md`
+
+Purpose:
+
+- Implement Spring-managed gRPC services.
+- Configure server/client lifecycle.
+- Implement server interceptors.
+- Propagate authentication context.
+- Enforce tenant authorization.
+- Map exceptions to gRPC statuses.
+- Configure deadlines and cancellation.
+- Configure health and reflection.
+- Implement TLS/mTLS.
+- Instrument gRPC traffic.
+- Test gRPC APIs.
+
+## Skill 4: grpc-functional-parity
+
+Location:
+
+`.claude/skills/grpc-functional-parity/SKILL.md`
+
+Purpose:
+
+- Map gRPC RPCs to existing application use cases.
+- Validate REST and gRPC produce equivalent business outcomes.
+- Verify database side effects.
+- Validate error mapping.
+- Test concurrent writes.
+- Test idempotency.
+- Verify existing business functionality remains unchanged.
+
+## Skill 5: postgres-transaction-integrity
+
+Location:
+
+`.claude/skills/postgres-transaction-integrity/SKILL.md`
+
+Purpose:
+
+- Protect existing Flyway migrations.
+- Enforce transaction consistency.
+- Preserve aggregate boundaries.
+- Validate foreign keys and constraints.
+- Verify optimistic locking.
+- Test rollback.
+- Validate concurrent modifications.
+- Protect tenant isolation.
+- Verify outbox/event publication consistency.
+
+## Skill 6: platform-core-production-quality
+
+Location:
+
+`.claude/skills/platform-core-production-quality/SKILL.md`
+
+Purpose:
+
+- Implement production observability.
+- Configure OpenTelemetry/Micrometer.
+- Implement structured logging.
+- Enforce secure configuration.
+- Validate dependency health.
+- Configure graceful shutdown.
+- Execute automated tests.
+- Validate Docker deployments.
+- Enforce security and dependency checks.
+
+## Skill acceptance
+
+For every skill:
+
+- Include concrete examples related to platform-core.
+- Define when Claude should invoke it.
+- Link to supporting documentation.
+- Avoid generic boilerplate.
+- Make skills reusable in future platform-core tasks.
+
+Update:
+
+`platform-core/CLAUDE.md`
+
+Include the mandatory architectural and migration rules.
+
+---
+
+# 6. Stage 0 – Baseline assessment
+
+Before any source modification:
+
+1. Inspect Git status and current branch.
+2. Identify Maven or Gradle.
+3. Read the existing build files.
+4. Verify Java 25.
+5. Verify exact Spring Boot version.
+6. Verify exact Spring Modulith version.
+7. Inspect dependency trees.
+8. Inspect existing REST APIs.
+9. Inspect the complete Flyway history.
+10. Inspect Docker Compose files.
+11. Identify test profiles.
+12. Inspect existing environment variables.
+13. Locate existing OpenAPI contracts.
+14. Locate any existing Protobuf contracts.
+15. Identify the existing PostgreSQL development/test configuration.
+
+Run the existing build and test suites.
+
+Do not modify files before recording the baseline.
+
+Suggested commands, adapting to the existing build tool:
+
+Maven:
+
+```bash
+./mvnw -version
+./mvnw clean verify
+./mvnw dependency:tree
+```
+
+Gradle:
+
+```bash
+./gradlew --version
+./gradlew clean test
+./gradlew dependencies
+```
+
+Also run existing Flyway validation and the documented Docker Compose integration tests where available.
+
+Record:
+
+`docs/grpc-migration/BASELINE_REPORT.md`
+
+Include:
+
+- Build result.
+- Unit test result.
+- Integration test result.
+- Existing failures.
+- Module verification.
+- Flyway status.
+- PostgreSQL version.
+- REST API status.
+- Current observability status.
+
+Important: distinguish existing failures from migration-introduced failures.
+
+**DoD – Stage 0**
+
+- Original project builds or its baseline failure is documented.
+- Existing tests are executed.
+- Existing database migration history is recorded.
+- Git changes are protected.
+- No application source changes have been made.
+
+---
+
+# 7. Stage 1 – Architecture analysis and migration plan
+
+Wait for the independent agent reports.
+
+Reconcile:
+
+- Modulith boundaries.
+- Existing use cases.
+- REST endpoint mapping.
+- Persistence behaviour.
+- Security requirements.
+- Protobuf service design.
+- Testing and deployment.
+
+Create:
+
+```text
+docs/grpc-migration/
+│
+├── RESEARCH_REPORT.md
+├── BASELINE_REPORT.md
+├── MIGRATION_PLAN.md
+│
+├── agents/
+│   ├── MODULITH_AUDIT.md
+│   ├── REST_FUNCTIONAL_INVENTORY.md
+│   ├── PROTO_CONTRACT_DESIGN.md
+│   ├── PERSISTENCE_AUDIT.md
+│   └── QUALITY_SECURITY_AUDIT.md
+│
+├── architecture/
+│   ├── GRPC_ARCHITECTURE.md
+│   ├── PROTOBUF_VERSIONING.md
+│   ├── SECURITY_DESIGN.md
+│   └── MIGRATION_ADRS.md
+│
+└── validation/
+    ├── FUNCTIONAL_PARITY_MATRIX.md
+    └── TEST_STRATEGY.md
+```
+
+## Mandatory architecture diagram
+
+Document:
+
+```text
+REST Clients
+     |
+     v
+Existing REST Controllers
+     |
+     v
+Application Use Cases
+     ^
+     |
+gRPC / Protobuf Services
+     ^
+     |
+Go BFF
+     |
+     v
+PostgreSQL through existing persistence adapters
+```
+
+Do not introduce unnecessary internal network calls.
+
+## Functional parity matrix
+
+Create one row per business operation.
+
+| Use case | Existing REST entry | Owning module | Proposed gRPC RPC | Persistence effect | Test |
+|---|---|---|---|---|---|
+
+Include all existing functionality discovered.
+
+Classify each use case:
+
+- READ
+- CREATE
+- UPDATE
+- DELETE
+- BUSINESS TRANSITION
+- LONG-RUNNING OPERATION
+
+Don't expose every internal method as an RPC.
+
+gRPC services should represent externally useful business capabilities.
+
+**DoD – Stage 1**
+
+- All existing modules understood.
+- Existing REST API mapped to use cases.
+- gRPC boundaries agreed within the implementation plan.
+- Persistence and transaction invariants documented.
+- Security requirements documented.
+- Testing approach approved.
+- All major ADRs written.
+
+---
+
+# 8. Stage 2 – Protobuf contract foundation
+
+Establish the authoritative Protobuf source.
+
+First inspect the workspace for:
+
+- Existing `platform-contracts`.
+- Existing `.proto` definitions.
+- Existing Go module references.
+- Existing Maven/Gradle code-generation configuration.
+
+## Contract ownership decision
+
+If an existing shared `platform-contracts` repository exists, use it as the source of truth.
+
+If it does not exist:
+
+- Assess the workspace repository strategy.
+- Prefer a single shared contracts location if multiple services will consume the schemas.
+- Otherwise initially store contracts in `platform-core/src/main/proto`, documenting the extraction path.
+- Never create duplicated Java-local and Go-local `.proto` files.
+
+Suggested logical structure:
+
+```text
+platform-contracts/
+│
+└── proto/
+    └── platform/
+        │
+        ├── common/v1/
+        │   └── common.proto
+        │
+        ├── identity/v1/
+        │
+        ├── tenant/v1/
+        │
+        ├── organization/v1/
+        │
+        ├── workspace/v1/
+        │
+        ├── channel/v1/
+        │
+        ├── customer/v1/
+        │
+        ├── conversation/v1/
+        │
+        ├── messaging/v1/
+        │
+        ├── assignment/v1/
+        │
+        ├── agent/v1/
+        │
+        ├── handoff/v1/
+        │
+        └── audit/v1/
+```
+
+Implement only packages justified by the existing functionality.
+
+## Protobuf standards
+
+Use:
+
+- `syntax = "proto3"`.
+- Versioned package names.
+- Explicit Java package.
+- `java_multiple_files = true`.
+- Explicit Go package option where applicable.
+- Stable field numbering.
+- `reserved` for retired fields.
+- Enums whose zero value ends in `UNSPECIFIED`.
+- `google.protobuf.Timestamp` for timestamps.
+- Appropriate optional fields to preserve field presence.
+- `oneof` for mutually exclusive message variants.
+- Pagination contracts for large lists.
+- Explicit error semantics.
+- Idempotency keys for retryable business commands where required.
+
+Avoid:
+
+- Reusing field numbers.
+- Reusing enum numbers.
+- Mapping Java JPA entities directly to Protobuf.
+- Exposing internal database columns unnecessarily.
+- One giant generic CRUD service.
+- Using `google.protobuf.Struct` as a substitute for properly designed domain messages.
+- Returning raw exception messages.
+- Publishing private implementation fields as public contracts.
+
+## Suggested service boundaries
+
+Use the actual repository's use cases to determine which services are needed.
+
+Potential boundaries include:
+
+```text
+TenantService
+OrganizationService
+WorkspaceService
+ChannelService
+CustomerService
+ConversationService
+MessagingService
+AssignmentService
+AgentService
+HandoffService
+```
+
+An illustrative RPC design:
+
+```protobuf
+syntax = "proto3";
+
+package platform.conversation.v1;
+
+option java_multiple_files = true;
+option java_package = "com.platform.contracts.conversation.v1";
+
+service ConversationService {
+
+  rpc GetConversation(GetConversationRequest)
+      returns (GetConversationResponse);
+
+  rpc ListConversations(ListConversationsRequest)
+      returns (ListConversationsResponse);
+
+  rpc CreateConversation(CreateConversationRequest)
+      returns (CreateConversationResponse);
+
+}
+```
+
+This is an example only.
+
+The actual contract must be derived from the existing application capabilities.
+
+Do not assume these exact methods are all required.
+
+## Common contract requirements
+
+Design common structures for:
+
+- Pagination request.
+- Pagination response.
+- Common identifiers where appropriate.
+- Correlation/reference identifiers where appropriate.
+- Standard timestamps.
+- Structured errors where supported.
+- Optional metadata.
+
+Do not create generic abstractions that make contracts difficult to use.
+
+## Code generation
+
+Integrate Protobuf generation into the existing build tool.
+
+For Maven, follow the Maven protobuf plugin supported by the current Spring Boot dependency management.
+
+For Gradle, use a compatible protobuf Gradle plugin.
+
+Verify the actual commands against official documentation.
+
+Generated Java code must be reproducible from `.proto` definitions.
+
+Do not hand-edit generated files.
+
+Where shared contracts exist, integrate Buf.
+
+Create:
+
+- `buf.yaml`
+- `buf.gen.yaml`
+- `buf breaking` validation
+- `buf lint`
+- `buf format`
+
+Use a baseline from the main branch or a versioned contract release when checking breaking changes.
+
+See:
+
+https://buf.build/docs/lint/
+
+https://buf.build/docs/breaking/
+
+**DoD – Stage 2**
+
+- Contract ownership established.
+- Proto packages versioned.
+- No duplicated schemas.
+- Java package options correct.
+- Go package options correct where required.
+- Java code generation succeeds.
+- Buf lint succeeds.
+- Breaking-change baseline established.
+- Generated code compiles.
+- No business application code changed yet.
+
+---
+
+# 9. Stage 3 – Integrate production gRPC support
+
+Add the compatible official Spring Boot gRPC implementation.
+
+Determine the correct server starter and any client starter needed.
+
+Do not add unnecessary gRPC client dependencies if the current application has no outbound gRPC requirement.
+
+Configure:
+
+- gRPC server port.
+- Protobuf generation.
+- Netty implementation or an officially supported compatible alternative.
+- Health service.
+- Server interceptors.
+- Exception handling.
+- Metrics.
+- Trace propagation.
+- TLS configuration.
+- Reflection configuration.
+- Graceful shutdown.
+
+Keep existing Spring Boot REST web server running.
+
+Target deployment:
+
+```text
+Spring Boot platform-core
+    |
+    +-- REST server: existing port
+    |
+    +-- gRPC server: private internal port
+    |
+    +-- PostgreSQL: existing connection
+    |
+    +-- Existing Modulith modules
+```
+
+Do not expose the internal gRPC port publicly by default.
+
+Use the official Spring Boot gRPC configuration for the version discovered.
+
+Current documentation:
+
+https://docs.spring.io/spring-boot/reference/io/grpc.html
+
+## gRPC health
+
+Implement standard gRPC health service.
+
+Health should accurately reflect application readiness.
+
+Do not mark the service ready while mandatory database initialization has failed.
+
+Provide meaningful liveness and readiness separately.
+
+## Reflection
+
+Reflection may be enabled for local development.
+
+In production, disable it unless an explicit operational requirement justifies it and access is appropriately protected.
+
+## Server interceptors
+
+Implement, where supported by the chosen Spring Boot integration:
+
+1. Request/correlation ID.
+2. Authentication.
+3. Authorization integration.
+4. Tenant context establishment.
+5. Logging.
+6. OpenTelemetry trace propagation.
+7. Metrics.
+8. Error handling.
+
+Do not trust tenant IDs or actor IDs just because they are present in Protobuf request messages.
+
+Establish trusted identity and tenant context through authenticated request metadata and existing authorization logic.
+
+## Error mapping
+
+Map application errors to appropriate gRPC status codes.
+
+Examples:
+
+| Application condition | gRPC status |
+|---|---|
+| Invalid request | INVALID_ARGUMENT |
+| Unauthenticated | UNAUTHENTICATED |
+| Unauthorized | PERMISSION_DENIED |
+| Resource missing | NOT_FOUND |
+| Duplicate resource | ALREADY_EXISTS |
+| State conflict | FAILED_PRECONDITION / ABORTED |
+| Rate limit | RESOURCE_EXHAUSTED |
+| Dependency unavailable | UNAVAILABLE |
+| Deadline exceeded | DEADLINE_EXCEEDED |
+| Unexpected internal error | INTERNAL |
+
+Choose status semantics per operation and preserve business meaning.
+
+Do not expose stack traces, SQL statements or secrets in error descriptions.
+
+**DoD – Stage 3**
+
+- gRPC server starts successfully.
+- Existing REST server still starts.
+- Health endpoint works.
+- Service registration works.
+- A basic RPC can be called through grpcurl.
+- Security interceptors execute correctly.
+- Tracing works.
+- Reflection is appropriately controlled.
+- Graceful shutdown works.
+- No existing business code has been duplicated.
+
+---
+
+# 10. Stage 4 – Implement gRPC adapters for the Modulith
+
+This is the main implementation phase.
+
+The gRPC implementation must be a thin transport adapter.
+
+Expected design:
+
+```text
+Generated Protobuf Service
+          |
+          v
+gRPC Adapter / BindableService
+          |
+          v
+Application Use Case API
+          |
+          v
+Existing Modulith Module
+          |
+          v
+Existing Repository / Persistence Adapter
+          |
+          v
+PostgreSQL
+```
+
+Do not implement application use cases again in the gRPC package.
+
+For example:
+
+```text
+Conversation REST Controller
+          |
+          v
+Conversation Application Service
+          ^
+          |
+Conversation gRPC Adapter
+```
+
+Both routes invoke the same application method.
+
+## gRPC adapter responsibilities
+
+- Map Protobuf request to application command/query.
+- Validate transport-specific requirements.
+- Extract authenticated user and tenant context.
+- Invoke the correct application use case.
+- Map application result to Protobuf response.
+- Translate domain/application exceptions into gRPC errors.
+- Propagate deadlines and cancellation.
+- Avoid exposing internal persistence objects.
+
+## Avoid
+
+- Business logic in `StreamObserver` callbacks.
+- Direct repositories inside generated service implementation classes.
+- JPA entities in Protobuf.
+- REST controllers calling gRPC services inside the same JVM.
+- gRPC module-to-module communication.
+- Duplicated domain validation.
+- Synchronous external service calls without deadline limits.
+
+## RPC design by business module
+
+Create services based on discovered module capabilities.
+
+For each RPC document:
+
+- Business purpose.
+- Request fields.
+- Response fields.
+- Authentication requirement.
+- Authorization requirement.
+- Tenant requirement.
+- Validation.
+- Persistence operation.
+- Transaction boundary.
+- Idempotency requirement.
+- Error statuses.
+- Tests.
+
+For list operations, include stable pagination and tenant-scoped filtering.
+
+For write operations, preserve existing transactional semantics.
+
+For operations that create messages, assign messages, change ownership or perform handoff, verify idempotency and concurrency behaviour.
+
+## Streaming policy
+
+Do not introduce streaming just because gRPC supports it.
+
+Start with unary RPCs for ordinary business commands and queries.
+
+Use streaming only where the actual business requirement justifies it.
+
+The customer chat realtime delivery system remains Centrifugo/WebSocket-based. Do not replace its role with gRPC streaming as part of this migration.
+
+**DoD – Stage 4**
+
+- All agreed RPCs are implemented.
+- Each gRPC adapter delegates to existing application use cases.
+- No business logic duplication.
+- All expected Protobuf messages are generated.
+- Each operation has tests.
+- REST controllers remain operational.
+- Database behaviour remains correct.
+
+---
+
+# 11. Stage 5 – Authentication, tenant isolation and authorization
+
+Study the existing security model before implementing gRPC security.
+
+Preserve existing:
+
+- JWT validation.
+- Issuer.
+- Audience.
+- Principal identity.
+- Tenant membership.
+- Workspace permissions.
+- Role and permission rules.
+- Service-to-service authentication.
+- Security audit events.
+
+gRPC request metadata must be integrated with the existing identity model.
+
+For service-to-service communication:
+
+- Use TLS.
+- Use mTLS where workload identity and trust management support it.
+- Do not trust client-supplied tenant metadata without validation.
+- Do not forward arbitrary metadata blindly.
+- Propagate only approved identity context.
+
+For public business operations:
+
+- Apply equivalent tenant and resource authorization to REST and gRPC.
+- Do not implement a weaker gRPC-only security path.
+- Ensure a Go BFF service credential does not automatically grant access to every tenant.
+
+Test cross-tenant access explicitly.
+
+Security scenarios:
+
+1. Valid authentication, valid tenant.
+2. Invalid authentication.
+3. Expired token.
+4. Insufficient permission.
+5. Resource from another tenant.
+6. Missing required tenant context.
+7. Forged tenant metadata.
+8. Invalid service identity.
+9. Unauthorized RPC method.
+10. Health/reflection access according to configuration.
+
+**DoD – Stage 5**
+
+All security tests pass and existing REST security tests remain green.
+
+---
+
+# 12. Stage 6 – Persistence, transactional and business integrity verification
+
+The migration should not require a database redesign.
+
+Verify that every gRPC command uses the same application transactions as the existing REST operation.
+
+Pay particular attention to:
+
+- Conversation creation.
+- Customer creation and identity resolution.
+- Message persistence.
+- Queue insertion.
+- Assignment.
+- Handoff.
+- Agent status changes.
+- Channel configuration.
+- Tenant and workspace updates.
+- Audit.
+- Outbox publication.
+
+For each operation, validate:
+
+```text
+gRPC request
+    |
+    v
+Application use case
+    |
+    v
+Spring transaction
+    |
+    v
+Database changes
+    |
+    v
+Commit / Rollback
+    |
+    v
+gRPC response
+```
+
+Test that:
+
+- A failure rolls back all related writes.
+- Duplicate requests do not duplicate business operations where idempotency is supported.
+- Concurrent updates do not corrupt state.
+- Tenant constraints are enforced.
+- Optimistic locking works.
+- Outbox events remain consistent.
+- Domain events are published exactly according to the existing publication mechanism.
+
+Do not attempt to implement "exactly once" distributed processing by simply adding gRPC.
+
+Use transactional database operations and idempotent event consumers where appropriate.
+
+If the existing application uses Spring Modulith Event Publication Registry, preserve its existing semantics.
+
+**DoD – Stage 6**
+
+All database, transaction and concurrency regression tests pass.
+
+There are no unexpected Flyway changes.
+
+---
+
+# 13. Stage 7 – Comprehensive testing and functional parity
+
+This phase is mandatory.
+
+The objective is to prove that the new gRPC interface exposes the same business capabilities as the original REST interface.
+
+## A. Test layers
+
+Implement:
+
+1. Unit tests for application use cases.
+2. gRPC adapter tests.
+3. Module integration tests.
+4. PostgreSQL integration tests.
+5. Security tests.
+6. Transaction and rollback tests.
+7. Concurrency tests.
+8. Contract tests.
+9. Cross-language interoperability tests.
+10. Existing REST regression tests.
+
+## B. Testcontainers PostgreSQL
+
+Use the PostgreSQL version compatible with the existing project.
+
+Run integration tests against a real PostgreSQL container.
+
+Test:
+
+- All Flyway migrations.
+- Schema initialization.
+- Foreign-key constraints.
+- Transaction rollback.
+- Unique constraints.
+- Tenant isolation.
+- Existing repository behaviour.
+- Concurrent updates.
+
+Do not substitute H2 for production PostgreSQL integration tests.
+
+## C. gRPC in-process testing
+
+Use the in-process gRPC testing capability supported by the official Spring Boot integration.
+
+Run service-level tests without requiring a real network listener where appropriate.
+
+Also maintain a smaller real-network smoke test suite.
+
+## D. REST and gRPC parity testing
+
+For every use case exposed by both transports:
+
+Execute equivalent operations using REST and gRPC against isolated, equivalent database fixtures.
+
+Compare:
+
+- Resulting business state.
+- Entity identifiers where deterministic.
+- Validation outcomes.
+- Error semantics.
+- Side effects.
+- Events published.
+- Audit records.
+- Transaction rollback.
+- Authorization behaviour.
+
+The HTTP response and gRPC response do not need identical wire formats.
+
+They must implement equivalent business semantics.
+
+Example:
+
+```text
+Scenario: Create conversation
+
+REST request
+     |
+     v
+Existing REST adapter
+     |
+     v
+Application use case
+     |
+     v
+PostgreSQL
+
+Equivalent setup:
+
+gRPC request
+     |
+     v
+New gRPC adapter
+     |
+     v
+Same application use case
+     |
+     v
+PostgreSQL
+
+Compare resulting business state.
+```
+
+Do not perform duplicate write requests against the same live database just to compare results.
+
+Use isolated fixtures, reset databases or equivalent controlled tests.
+
+## E. Cross-language interoperability
+
+Because Go will consume these contracts, Java-only testing is insufficient.
+
+Generate Go client stubs from the same authoritative `.proto` files.
+
+Implement a small real Go gRPC integration/smoke client.
+
+Verify:
+
+- Go compiles against generated stubs.
+- Go sends requests to Java.
+- Java validates and processes them.
+- Java returns Protobuf responses.
+- Go decodes responses correctly.
+- Enums and optional fields behave correctly.
+- Error statuses are correctly interpreted.
+- Deadlines and metadata propagate.
+
+Do not create a second copy of the `.proto` files in the Go project.
+
+## F. Business-specific regression scenarios
+
+Build these around the actual functions found in the repository.
+
+For the customer support domain, include when applicable:
+
+- Create tenant.
+- Create organization.
+- Create workspace.
+- Create web channel.
+- Register human agent.
+- Register AI agent.
+- Resolve effective channel operating mode.
+- Create customer.
+- Create conversation.
+- Retrieve conversation.
+- Send customer message.
+- Send human response.
+- Send AI response.
+- Assign agent.
+- Accept assignment.
+- Request AI-to-human handoff.
+- Accept handoff.
+- Resolve conversation.
+- Retrieve paginated message history.
+- Enforce tenant boundaries.
+- Retrieve audit timeline.
+
+Validate every existing operation, not just these examples.
+
+**DoD – Stage 7**
+
+- All baseline REST tests pass.
+- All new gRPC tests pass.
+- PostgreSQL Testcontainers tests pass.
+- Modulith tests pass.
+- Security tests pass.
+- Go client interoperability passes.
+- No unexplained functional differences.
+- All parity matrix rows have a validation status.
+
+---
+
+# 14. Stage 8 – Observability and production reliability
+
+Implement the following production patterns.
+
+## Tracing
+
+Use Micrometer/OpenTelemetry-compatible instrumentation.
+
+Trace:
+
+```text
+Go BFF
+   |
+   v
+gRPC Server
+   |
+   v
+Application Use Case
+   |
+   v
+Spring Modulith Module
+   |
+   v
+PostgreSQL
+```
+
+Use standard trace context propagation.
+
+Make trace IDs available in structured application logs.
+
+## Metrics
+
+Capture at least:
+
+- gRPC request count.
+- gRPC request latency.
+- Status code distribution.
+- Errors by service and method.
+- Active calls.
+- Deadline exceeded count.
+- Cancellation count.
+- Message size distribution.
+- Application thread/resource saturation.
+- Database connection utilization.
+- Connection acquisition latency.
+- Query latency.
+
+Avoid high-cardinality metric labels such as tenant IDs and conversation IDs.
+
+## Deadlines
+
+All internal gRPC clients must use finite deadlines.
+
+The server must respect cancellations and avoid continuing expensive work after the caller has abandoned the request.
+
+Do not allow unbounded operations to run indefinitely.
+
+Reference:
+
+https://grpc.io/docs/guides/deadlines/
+
+## Health
+
+Expose the standard gRPC health service.
+
+Ensure health status is connected to actual application readiness.
+
+Do not expose reflection publicly by default.
+
+## Error handling
+
+Implement a consistent mapping from business exceptions to gRPC status codes.
+
+Examples:
+
+```text
+INVALID_ARGUMENT
+NOT_FOUND
+ALREADY_EXISTS
+FAILED_PRECONDITION
+ABORTED
+UNAUTHENTICATED
+PERMISSION_DENIED
+RESOURCE_EXHAUSTED
+UNAVAILABLE
+DEADLINE_EXCEEDED
+INTERNAL
+```
+
+Use rich error details where appropriate.
+
+Do not leak internal exceptions, stack traces or SQL details.
+
+**DoD – Stage 8**
+
+- Tracing verified.
+- Metrics available.
+- Error mapping tested.
+- Deadlines tested.
+- Cancellation tested.
+- Health service operational.
+- Production reflection policy enforced.
+- Graceful shutdown verified.
+
+---
+
+# 15. Stage 9 – Docker and local developer deployment
+
+Inspect existing Docker and Docker Compose configuration before modifying it.
+
+The migration should preserve the current developer experience.
+
+A successful local deployment should support:
+
+```text
+REST API: existing HTTP port
+
+gRPC API: dedicated internal port, normally 9090
+
+PostgreSQL: existing database service
+```
+
+The gRPC port should be accessible within the Docker network.
+
+Only publish it on localhost where needed for local development and debugging.
+
+Do not expose it publicly by default.
+
+Add or update:
+
+- Dockerfile if necessary.
+- Compose service configuration.
+- gRPC health check.
+- Startup dependency checks.
+- Graceful shutdown.
+- Configuration.
+- Environment example.
+- Local grpcurl instructions.
+
+Example local verification:
+
+```bash
+grpcurl -plaintext localhost:9090 list
+```
+
+If reflection is disabled, use the Protobuf descriptor files:
+
+```bash
+grpcurl \
+  -plaintext \
+  -import-path ./proto \
+  -proto platform/conversation/v1/conversation.proto \
+  -d '{"conversationId":"..."}' \
+  localhost:9090 \
+  platform.conversation.v1.ConversationService/GetConversation
+```
+
+Adapt method and message names to the actual contracts.
+
+Do not expose PostgreSQL to external access unnecessarily.
+
+**DoD – Stage 9**
+
+- Docker image builds.
+- Compose starts successfully.
+- Existing REST API works.
+- New gRPC API works.
+- PostgreSQL migrations remain successful.
+- gRPC health checks pass.
+- Graceful shutdown works.
+
+---
+
+# 16. Stage 10 – Migration and rollout strategy
+
+Use an additive rollout.
+
+Do not remove REST APIs in this task.
+
+Recommended sequence:
+
+### Step 1
+
+Existing Java REST clients continue to work.
+
+### Step 2
+
+New gRPC services are introduced in the same Spring Boot application.
+
+### Step 3
+
+Use grpcurl to validate gRPC endpoints.
+
+### Step 4
+
+Use generated Go clients to validate cross-language interoperability.
+
+### Step 5
+
+Integrate the Go BFF with selected gRPC capabilities after the core tests pass.
+
+### Step 6
+
+Run equivalent business workflows through both transports using controlled test fixtures.
+
+### Step 7
+
+Run load tests and inspect resource use, latency and errors.
+
+### Step 8
+
+Enable gRPC consumers incrementally.
+
+### Step 9
+
+Keep REST as a compatibility interface until all existing consumers have been verified and migrated.
+
+Do not deprecate or remove REST endpoints without a separate approved migration.
+
+---
+
+# 17. Production quality gates
+
+Create an executable quality gate script using the existing build tool.
+
+For Maven, adapt the actual project commands:
+
+```bash
+./mvnw clean verify
+./mvnw test
+./mvnw dependency:tree
+```
+
+For Gradle:
+
+```bash
+./gradlew clean test
+./gradlew check
+./gradlew build
+```
+
+If Buf is configured:
+
+```bash
+buf format -w
+buf lint
+buf breaking --against <approved-baseline>
+buf generate
+```
+
+Also verify:
+
+- Java 25 compilation.
+- No conflicting gRPC runtime versions.
+- No duplicate Protobuf generation.
+- No dependency-management conflicts.
+- No unintended Flyway changes.
+- No REST regression.
+- No Modulith boundary violations.
+- No security regressions.
+- No contract incompatibilities.
+- No generated source committed incorrectly.
+- No leaked credentials.
+
+Run `git diff` and review every modified file.
+
+Record the commands and actual results.
+
+---
+
+# 18. Definition of Done
+
+The migration is complete only when the following criteria are satisfied.
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| DOC-01 | Existing application understood | Complete architecture inventory |
+| DOC-02 | Existing functionality inventoried | All existing business operations mapped |
+| SKL-01 | Claude skills created | Six valid repository skills |
+| ARC-01 | Architecture approved | gRPC as adapter to Modulith use cases |
+| ARC-02 | Module integrity | No new cyclic or prohibited dependencies |
+| PRO-01 | Protobuf contracts | Versioned and validated |
+| PRO-02 | Java generation | Generated sources compile |
+| PRO-03 | Go generation | Generated Go client compiles |
+| PRO-04 | Compatibility | Buf breaking checks pass |
+| RPC-01 | gRPC services | All agreed RPCs implemented |
+| RPC-02 | Existing REST | Existing endpoints remain operational |
+| RPC-03 | Reuse | No duplicated business logic |
+| SEC-01 | Authentication | Existing security semantics preserved |
+| SEC-02 | Tenant isolation | Cross-tenant access tests pass |
+| DB-01 | Persistence | Existing PostgreSQL operations preserved |
+| DB-02 | Transactions | Rollback and concurrency tests pass |
+| MOD-01 | Modulith | Existing and new module verification passes |
+| TST-01 | Unit tests | Pass |
+| TST-02 | Integration tests | Pass |
+| TST-03 | gRPC transport tests | Pass |
+| TST-04 | PostgreSQL tests | Pass using PostgreSQL |
+| TST-05 | REST regression | Pass |
+| TST-06 | Go interoperability | Pass |
+| OBS-01 | Observability | Tracing and metrics verified |
+| REL-01 | Deadline handling | Pass |
+| REL-02 | Cancellation | Pass |
+| REL-03 | Graceful shutdown | Pass |
+| OPS-01 | Docker | Image builds and runs |
+| OPS-02 | Local environment | Compose startup and health pass |
+| DOC-03 | Migration documentation | Complete |
+
+A requirement can be marked:
+
+```text
+NOT_STARTED
+IN_PROGRESS
+BLOCKED
+PASSED
+FAILED
+NOT_APPLICABLE
+```
+
+Never mark a requirement PASSED without actual evidence.
+
+If there is an environment restriction, record it as BLOCKED or NOT_APPLICABLE with an explanation.
+
+---
+
+# 19. Final documentation and migration report
+
+Maintain:
+
+`docs/grpc-migration/IMPLEMENTATION_PROGRESS.md`
+
+Update it after every stage.
+
+At completion produce:
+
+```text
+docs/grpc-migration/
+│
+├── RESEARCH_REPORT.md
+├── BASELINE_REPORT.md
+├── MIGRATION_PLAN.md
+├── IMPLEMENTATION_PROGRESS.md
+├── FINAL_MIGRATION_REPORT.md
+│
+├── agents/
+│
+├── architecture/
+│   ├── GRPC_ARCHITECTURE.md
+│   ├── PROTOBUF_VERSIONING.md
+│   ├── SECURITY_DESIGN.md
+│   └── MIGRATION_ADRS.md
+│
+├── contracts/
+│   └── SERVICE_INVENTORY.md
+│
+└── validation/
+    ├── REST_REGRESSION_REPORT.md
+    ├── GRPC_VALIDATION_REPORT.md
+    ├── GO_INTEROPERABILITY_REPORT.md
+    ├── POSTGRESQL_INTEGRITY_REPORT.md
+    ├── SECURITY_VALIDATION_REPORT.md
+    └── FINAL_DOD_REPORT.md
+```
+
+The final report must include:
+
+1. Existing architecture summary.
+2. Final gRPC architecture.
+3. Protobuf package and service inventory.
+4. Exact dependency versions.
+5. Modified Java packages.
+6. Existing REST compatibility status.
+7. Existing database migration status.
+8. Modulith verification results.
+9. gRPC testing results.
+10. Java-to-Go interoperability results.
+11. Security validation.
+12. Observability implementation.
+13. Docker verification.
+14. Known gaps.
+15. Rollback instructions.
+16. Next steps for platform-bff Go integration.
+
+---
+
+# 20. Multi-agent final review
+
+Before declaring completion, launch independent review tasks where the environment supports them.
+
+### Reviewer A – Architecture
+
+Check:
+
+- Is gRPC merely a transport adapter?
+- Are Modulith boundaries preserved?
+- Is application logic reused?
+- Are contracts appropriately scoped?
+
+### Reviewer B – Security
+
+Check:
+
+- Authentication.
+- Authorization.
+- Tenant isolation.
+- Metadata handling.
+- Error information leakage.
+- TLS configuration.
+- Reflection exposure.
+
+### Reviewer C – Database
+
+Check:
+
+- No unintended schema changes.
+- Transaction integrity.
+- Idempotency.
+- Concurrency.
+- Existing Flyway history.
+- Event publication.
+
+### Reviewer D – Testing
+
+Check:
+
+- Baseline versus final tests.
+- REST regression.
+- gRPC functional parity.
+- Go interoperability.
+- Failure cases.
+- Test coverage.
+
+### Reviewer E – Protobuf contract quality
+
+Check:
+
+- Field numbering.
+- Enum conventions.
+- Versioning.
+- Compatibility.
+- Language-neutral definitions.
+- Generated code reproducibility.
+
+All reviewers must produce findings in:
+
+`docs/grpc-migration/reviews/`
+
+The main implementation agent must resolve critical and high-severity findings before final completion.
+
+---
+
+# 21. Execution instructions
+
+Follow these rules throughout execution:
+
+- Do not stop after producing the plan.
+- Continue through the implementation stages.
+- Do not rewrite the entire application.
+- Do not create microservices.
+- Do not introduce internal gRPC calls between Modulith modules.
+- Do not change database schemas unnecessarily.
+- Do not remove REST APIs.
+- Do not introduce new messaging infrastructure as part of this migration.
+- Do not expose gRPC publicly.
+- Do not store untrusted tenant context.
+- Do not hand-edit generated Protobuf classes.
+- Do not introduce an unrelated framework.
+- Do not upgrade all dependencies indiscriminately.
+- Do not claim completion without running validation.
+
+Use subagents to accelerate investigation and independent review, but keep implementation changes coordinated through the main session.
+
+If an important architectural ambiguity appears, document it in an ADR, inspect the code and adopt the least disruptive safe approach. Ask for clarification only when the implementation truly cannot proceed safely.
+
+## Begin now
+
+Start at Stage 0.
+
+First inspect the current repository, establish the baseline, and launch the parallel read-only research agents.
+
+Then reconcile their findings, create the skills, design the Protobuf contracts, and implement gRPC incrementally.
+
+The final objective is:
+
+**A production-grade Spring Boot Modulith with Java 25, PostgreSQL and versioned Protobuf/gRPC APIs, preserving all existing REST functionality and business behaviour, with verified Go interoperability and demonstrable reliability, security and test coverage.**

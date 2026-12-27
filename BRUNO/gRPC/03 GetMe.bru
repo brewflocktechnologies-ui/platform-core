@@ -1,0 +1,35 @@
+meta {
+  name: 03 GetMe
+  type: grpc
+  seq: 3
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.identity.v1.IdentityService/GetMe
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+  test("the signed-in user", () => {
+    const data = bru.grpc.response.messages.get(0).data;
+    expect(data.status).to.equal("ACTIVE");
+    bru.setVar("userId", data.user_id);
+  });
+}

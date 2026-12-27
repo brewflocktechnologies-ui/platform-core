@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package platform.tenancy.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/brewflocktechnologies-ui/platform-core/gen/platform/tenancy/v1;tenancyv1";
+option java_multiple_files = true;
+option java_package = "com.brewflock.contracts.tenancy.v1";
+
+service TenancyService {
+  // The tenants the signed-in user belongs to. REST: GET /api/v1/me/tenants
+  rpc ListMyTenants(ListMyTenantsRequest) returns (ListMyTenantsResponse);
+}
+
+service TenantRegistryService {
+  // Every tenant, newest first. Platform administrators only. REST: GET /api/v1/tenants
+  rpc ListTenants(ListTenantsRequest) returns (ListTenantsResponse);
+}
+
+enum TenantStatus {
+  TENANT_STATUS_UNSPECIFIED = 0;
+  TENANT_STATUS_PROVISIONING = 1;
+  TENANT_STATUS_ACTIVE = 2;
+  TENANT_STATUS_SUSPENDED = 3;
+  TENANT_STATUS_ARCHIVED = 4;
+  TENANT_STATUS_DELETED = 5;
+}
+
+enum TenantRole {
+  TENANT_ROLE_UNSPECIFIED = 0;
+  TENANT_ROLE_OWNER = 1;
+  TENANT_ROLE_ADMIN = 2;
+  TENANT_ROLE_MEMBER = 3;
+}
+
+message ListMyTenantsRequest {
+  int32 page = 1;
+  // 1 to 100; 20 when absent
+  optional int32 size = 2;
+}
+
+message MyTenant {
+  string tenant_id = 1;
+  string tenant_key = 2;
+  string name = 3;
+  TenantStatus status = 4;
+  TenantRole role = 5;
+}
+
+message ListMyTenantsResponse {
+  repeated MyTenant items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message ListTenantsRequest {
+  int32 page = 1;
+  // 1 to 100; 20 when absent
+  optional int32 size = 2;
+  // Matches name or key anywhere, at most 100 characters
+  string query = 3;
+  // UNSPECIFIED: every status
+  TenantStatus status = 4;
+}
+
+message TenantSummary {
+  string id = 1;
+  string tenant_key = 2;
+  string name = 3;
+  TenantStatus status = 4;
+  google.protobuf.Timestamp create_time = 5;
+  int64 active_members = 6;
+  optional string plan = 7;
+}
+
+message ListTenantsResponse {
+  repeated TenantSummary items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}

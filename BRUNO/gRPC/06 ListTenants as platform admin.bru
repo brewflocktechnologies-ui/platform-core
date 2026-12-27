@@ -1,0 +1,34 @@
+meta {
+  name: 06 ListTenants as platform admin
+  type: grpc
+  seq: 6
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.tenancy.v1.TenantRegistryService/ListTenants
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {"size": 100}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+  test("the registry has the demo tenant", () => {
+    const data = bru.grpc.response.messages.get(0).data;
+    expect(data.items.map(t => t.id)).to.include(bru.getVar("tenantId"));
+  });
+}

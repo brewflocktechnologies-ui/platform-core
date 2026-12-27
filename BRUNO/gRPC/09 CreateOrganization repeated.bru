@@ -1,0 +1,39 @@
+meta {
+  name: 09 CreateOrganization repeated
+  type: grpc
+  seq: 9
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.organization.v1.OrganizationService/CreateOrganization
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {"idempotency_key": "grpc-demo-organization", "name": "gRPC demo organization"}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+  test("the same one, not a second", () => {
+    const data = bru.grpc.response.messages.get(0).data;
+    expect(data.organization.id).to.equal(bru.getVar("organizationId"));
+    expect(!!data.created).to.equal(false);
+  });
+}

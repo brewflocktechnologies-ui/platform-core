@@ -31,7 +31,7 @@ WORKDIR /app
 COPY --from=builder /app/target/platform-core-service /app/platform-core-service
 # Run as an unprivileged user
 USER 1001:1001
-EXPOSE 8080
+EXPOSE 8080 9095
 # Ready to take traffic (the same endpoint the gateway checks). bash's /dev/tcp: no curl needed, nothing extra installed.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${PORT:-8080} && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]

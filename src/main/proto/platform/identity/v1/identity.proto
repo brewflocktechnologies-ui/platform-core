@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package platform.identity.v1;
+
+option go_package = "github.com/brewflocktechnologies-ui/platform-core/gen/platform/identity/v1;identityv1";
+option java_multiple_files = true;
+option java_package = "com.brewflock.contracts.identity.v1";
+
+service IdentityService {
+  // The signed-in platform user, created on the first call. REST: GET /api/v1/me
+  rpc GetMe(GetMeRequest) returns (GetMeResponse);
+}
+
+message GetMeRequest {}
+
+message GetMeResponse {
+  string user_id = 1;
+  optional string display_name = 2;
+  optional string email = 3;
+  string status = 4;
+}

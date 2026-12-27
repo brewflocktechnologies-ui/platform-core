@@ -1,0 +1,26 @@
+meta {
+  name: 13 Without a token (UNAUTHENTICATED)
+  type: grpc
+  seq: 13
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.identity.v1.IdentityService/GetMe
+  body: grpc
+  auth: none
+  methodType: unary
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("refused: UNAUTHENTICATED", () => {
+    expect(bru.grpc.response.statusCode).to.equal(16);
+  });
+}
