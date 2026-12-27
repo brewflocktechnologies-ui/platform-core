@@ -16,6 +16,38 @@ service TenancyService {
 service TenantRegistryService {
   // Every tenant, newest first. Platform administrators only. REST: GET /api/v1/tenants
   rpc ListTenants(ListTenantsRequest) returns (ListTenantsResponse);
+  // REST: POST /api/v1/tenants. Safe to repeat with the same idempotency_key.
+  rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse);
+  // REST: GET /api/v1/tenants/{id}
+  rpc GetTenant(GetTenantRequest) returns (GetTenantResponse);
+  // REST: PATCH /api/v1/tenants/{id}
+  rpc RenameTenant(RenameTenantRequest) returns (RenameTenantResponse);
+  // REST: POST /api/v1/tenants/{id}/suspend
+  rpc SuspendTenant(SuspendTenantRequest) returns (SuspendTenantResponse);
+  // REST: POST /api/v1/tenants/{id}/activate
+  rpc ActivateTenant(ActivateTenantRequest) returns (ActivateTenantResponse);
+  // REST: GET /api/v1/tenants/{id}/memberships
+  rpc ListTenantMemberships(ListTenantMembershipsRequest) returns (ListTenantMembershipsResponse);
+  // REST: GET /api/v1/tenants/{id}/audit
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
+}
+
+// The tenant named by the metadata entry x-tenant-id; it only selects, membership and permission are checked.
+service CurrentTenantService {
+  // REST: GET /api/v1/tenant
+  rpc GetCurrentTenant(GetCurrentTenantRequest) returns (GetCurrentTenantResponse);
+  // REST: PATCH /api/v1/tenant
+  rpc RenameCurrentTenant(RenameCurrentTenantRequest) returns (RenameCurrentTenantResponse);
+  // REST: GET /api/v1/memberships
+  rpc ListMemberships(ListMembershipsRequest) returns (ListMembershipsResponse);
+  // REST: GET /api/v1/memberships/lookup
+  rpc LookupUser(LookupUserRequest) returns (LookupUserResponse);
+  // REST: POST /api/v1/memberships
+  rpc AddMembership(AddMembershipRequest) returns (AddMembershipResponse);
+  // REST: PATCH /api/v1/memberships/{id}
+  rpc ChangeMembershipRole(ChangeMembershipRoleRequest) returns (ChangeMembershipRoleResponse);
+  // REST: DELETE /api/v1/memberships/{id}
+  rpc RevokeMembership(RevokeMembershipRequest) returns (RevokeMembershipResponse);
 }
 
 enum TenantStatus {
@@ -80,4 +112,187 @@ message ListTenantsResponse {
   int32 page = 2;
   int32 size = 3;
   int64 total = 4;
+}
+
+enum MembershipStatus {
+  MEMBERSHIP_STATUS_UNSPECIFIED = 0;
+  MEMBERSHIP_STATUS_INVITED = 1;
+  MEMBERSHIP_STATUS_ACTIVE = 2;
+  MEMBERSHIP_STATUS_REVOKED = 3;
+}
+
+message Tenant {
+  string id = 1;
+  string tenant_key = 2;
+  string name = 3;
+  TenantStatus status = 4;
+  google.protobuf.Timestamp create_time = 5;
+  google.protobuf.Timestamp update_time = 6;
+}
+
+message Membership {
+  string id = 1;
+  string user_id = 2;
+  // Absent when unknown, and on add, change and revoke
+  optional string display_name = 3;
+  optional string email = 4;
+  TenantRole role = 5;
+  MembershipStatus status = 6;
+  google.protobuf.Timestamp create_time = 7;
+  // Set only on a revoked membership
+  google.protobuf.Timestamp revoke_time = 8;
+}
+
+message User {
+  string id = 1;
+  optional string display_name = 2;
+  optional string email = 3;
+}
+
+message AuditEvent {
+  string id = 1;
+  optional string actor_user_id = 2;
+  string action = 3;
+  string resource_type = 4;
+  optional string resource_id = 5;
+  google.protobuf.Timestamp create_time = 6;
+}
+
+message CreateTenantRequest {
+  // 8 to 128 characters
+  string idempotency_key = 1;
+  // ^[a-z][a-z0-9-]{2,62}$
+  string tenant_key = 2;
+  // Not blank, at most 200 characters
+  string name = 3;
+  string owner_user_id = 4;
+}
+
+message CreateTenantResponse {
+  Tenant tenant = 1;
+  // False when this idempotency_key had already created it
+  bool created = 2;
+}
+
+message GetTenantRequest {
+  string tenant_id = 1;
+}
+
+message GetTenantResponse {
+  Tenant tenant = 1;
+}
+
+message RenameTenantRequest {
+  string tenant_id = 1;
+  string name = 2;
+}
+
+message RenameTenantResponse {
+  Tenant tenant = 1;
+}
+
+message SuspendTenantRequest {
+  string tenant_id = 1;
+}
+
+message SuspendTenantResponse {
+  Tenant tenant = 1;
+}
+
+message ActivateTenantRequest {
+  string tenant_id = 1;
+}
+
+message ActivateTenantResponse {
+  Tenant tenant = 1;
+}
+
+message ListTenantMembershipsRequest {
+  string tenant_id = 1;
+  int32 page = 2;
+  // 1 to 100; 20 when absent
+  optional int32 size = 3;
+}
+
+message ListTenantMembershipsResponse {
+  repeated Membership items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message ListAuditEventsRequest {
+  string tenant_id = 1;
+  int32 page = 2;
+  // 1 to 100; 20 when absent
+  optional int32 size = 3;
+}
+
+message ListAuditEventsResponse {
+  repeated AuditEvent items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message GetCurrentTenantRequest {}
+
+message GetCurrentTenantResponse {
+  Tenant tenant = 1;
+}
+
+message RenameCurrentTenantRequest {
+  string name = 1;
+}
+
+message RenameCurrentTenantResponse {
+  Tenant tenant = 1;
+}
+
+message ListMembershipsRequest {
+  int32 page = 1;
+  // 1 to 100; 20 when absent
+  optional int32 size = 2;
+}
+
+message ListMembershipsResponse {
+  repeated Membership items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message LookupUserRequest {
+  // The whole address, at most 254 characters
+  string email = 1;
+}
+
+message LookupUserResponse {
+  User user = 1;
+}
+
+message AddMembershipRequest {
+  string user_id = 1;
+  TenantRole role = 2;
+}
+
+message AddMembershipResponse {
+  Membership membership = 1;
+}
+
+message ChangeMembershipRoleRequest {
+  string membership_id = 1;
+  TenantRole role = 2;
+}
+
+message ChangeMembershipRoleResponse {
+  Membership membership = 1;
+}
+
+message RevokeMembershipRequest {
+  string membership_id = 1;
+}
+
+message RevokeMembershipResponse {
+  Membership membership = 1;
 }

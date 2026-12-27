@@ -16,6 +16,51 @@ service OrganizationService {
   rpc GetOrganization(GetOrganizationRequest) returns (GetOrganizationResponse);
   // REST: POST /api/v1/organizations. Safe to repeat with the same idempotency_key.
   rpc CreateOrganization(CreateOrganizationRequest) returns (CreateOrganizationResponse);
+  // REST: PATCH /api/v1/organizations/{id}
+  rpc RenameOrganization(RenameOrganizationRequest) returns (RenameOrganizationResponse);
+  // REST: POST /api/v1/organizations/{id}/suspend
+  rpc SuspendOrganization(SuspendOrganizationRequest) returns (SuspendOrganizationResponse);
+  // REST: POST /api/v1/organizations/{id}/activate
+  rpc ActivateOrganization(ActivateOrganizationRequest) returns (ActivateOrganizationResponse);
+  // REST: POST /api/v1/organizations/{id}/archive. For good.
+  rpc ArchiveOrganization(ArchiveOrganizationRequest) returns (ArchiveOrganizationResponse);
+  // REST: GET /api/v1/organizations/{id}/memberships
+  rpc ListOrganizationMemberships(ListOrganizationMembershipsRequest) returns (ListOrganizationMembershipsResponse);
+  // REST: POST /api/v1/organizations/{id}/memberships
+  rpc AddOrganizationMembership(AddOrganizationMembershipRequest) returns (AddOrganizationMembershipResponse);
+  // REST: PATCH /api/v1/organizations/{id}/memberships/{membershipId}
+  rpc ChangeOrganizationMembershipRole(ChangeOrganizationMembershipRoleRequest) returns (ChangeOrganizationMembershipRoleResponse);
+  // REST: DELETE /api/v1/organizations/{id}/memberships/{membershipId}, with the memberships of its workspaces.
+  rpc RevokeOrganizationMembership(RevokeOrganizationMembershipRequest) returns (RevokeOrganizationMembershipResponse);
+  // REST: GET /api/v1/organizations/{id}/workspaces
+  rpc ListWorkspaces(ListWorkspacesRequest) returns (ListWorkspacesResponse);
+  // REST: POST /api/v1/organizations/{id}/workspaces. Safe to repeat with the same idempotency_key.
+  rpc CreateWorkspace(CreateWorkspaceRequest) returns (CreateWorkspaceResponse);
+}
+
+service WorkspaceService {
+  // REST: GET /api/v1/me/workspaces
+  rpc ListMyWorkspaces(ListMyWorkspacesRequest) returns (ListMyWorkspacesResponse);
+  // REST: GET /api/v1/workspaces/{id}
+  rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
+  // REST: GET /api/v1/workspaces/{id}/context: explicit membership only.
+  rpc EnterWorkspace(EnterWorkspaceRequest) returns (EnterWorkspaceResponse);
+  // REST: PATCH /api/v1/workspaces/{id}
+  rpc RenameWorkspace(RenameWorkspaceRequest) returns (RenameWorkspaceResponse);
+  // REST: POST /api/v1/workspaces/{id}/suspend
+  rpc SuspendWorkspace(SuspendWorkspaceRequest) returns (SuspendWorkspaceResponse);
+  // REST: POST /api/v1/workspaces/{id}/activate
+  rpc ActivateWorkspace(ActivateWorkspaceRequest) returns (ActivateWorkspaceResponse);
+  // REST: POST /api/v1/workspaces/{id}/archive. For good.
+  rpc ArchiveWorkspace(ArchiveWorkspaceRequest) returns (ArchiveWorkspaceResponse);
+  // REST: GET /api/v1/workspaces/{id}/memberships
+  rpc ListWorkspaceMemberships(ListWorkspaceMembershipsRequest) returns (ListWorkspaceMembershipsResponse);
+  // REST: POST /api/v1/workspaces/{id}/memberships
+  rpc AddWorkspaceMembership(AddWorkspaceMembershipRequest) returns (AddWorkspaceMembershipResponse);
+  // REST: PATCH /api/v1/workspaces/{id}/memberships/{membershipId}
+  rpc ChangeWorkspaceMembershipRole(ChangeWorkspaceMembershipRoleRequest) returns (ChangeWorkspaceMembershipRoleResponse);
+  // REST: DELETE /api/v1/workspaces/{id}/memberships/{membershipId}
+  rpc RevokeWorkspaceMembership(RevokeWorkspaceMembershipRequest) returns (RevokeWorkspaceMembershipResponse);
 }
 
 enum OrganizationStatus {
@@ -64,4 +109,251 @@ message CreateOrganizationResponse {
   Organization organization = 1;
   // False when this idempotency_key had already created it
   bool created = 2;
+}
+
+enum WorkspaceStatus {
+  WORKSPACE_STATUS_UNSPECIFIED = 0;
+  WORKSPACE_STATUS_ACTIVE = 1;
+  WORKSPACE_STATUS_SUSPENDED = 2;
+  WORKSPACE_STATUS_ARCHIVED = 3;
+}
+
+// Role inside an organization or a workspace
+enum UnitRole {
+  UNIT_ROLE_UNSPECIFIED = 0;
+  UNIT_ROLE_ADMIN = 1;
+  UNIT_ROLE_MEMBER = 2;
+}
+
+enum MemberStatus {
+  MEMBER_STATUS_UNSPECIFIED = 0;
+  MEMBER_STATUS_ACTIVE = 1;
+  MEMBER_STATUS_REVOKED = 2;
+}
+
+message Workspace {
+  string id = 1;
+  string organization_id = 2;
+  string name = 3;
+  WorkspaceStatus status = 4;
+  google.protobuf.Timestamp create_time = 5;
+}
+
+message Member {
+  string id = 1;
+  string user_id = 2;
+  optional string display_name = 3;
+  optional string email = 4;
+  UnitRole role = 5;
+  MemberStatus status = 6;
+  google.protobuf.Timestamp create_time = 7;
+}
+
+message RenameOrganizationRequest {
+  string organization_id = 1;
+  string name = 2;
+}
+
+message RenameOrganizationResponse {
+  Organization organization = 1;
+}
+
+message SuspendOrganizationRequest {
+  string organization_id = 1;
+}
+
+message SuspendOrganizationResponse {
+  Organization organization = 1;
+}
+
+message ActivateOrganizationRequest {
+  string organization_id = 1;
+}
+
+message ActivateOrganizationResponse {
+  Organization organization = 1;
+}
+
+message ArchiveOrganizationRequest {
+  string organization_id = 1;
+}
+
+message ArchiveOrganizationResponse {
+  Organization organization = 1;
+}
+
+message ListOrganizationMembershipsRequest {
+  string organization_id = 1;
+  int32 page = 2;
+  // 1 to 100; 20 when absent
+  optional int32 size = 3;
+}
+
+message ListOrganizationMembershipsResponse {
+  repeated Member items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message AddOrganizationMembershipRequest {
+  string organization_id = 1;
+  string user_id = 2;
+  UnitRole role = 3;
+}
+
+message AddOrganizationMembershipResponse {
+  Member membership = 1;
+}
+
+message ChangeOrganizationMembershipRoleRequest {
+  string organization_id = 1;
+  string membership_id = 2;
+  UnitRole role = 3;
+}
+
+message ChangeOrganizationMembershipRoleResponse {
+  Member membership = 1;
+}
+
+message RevokeOrganizationMembershipRequest {
+  string organization_id = 1;
+  string membership_id = 2;
+}
+
+message RevokeOrganizationMembershipResponse {
+  Member membership = 1;
+}
+
+message ListWorkspacesRequest {
+  string organization_id = 1;
+  int32 page = 2;
+  // 1 to 100; 20 when absent
+  optional int32 size = 3;
+}
+
+message ListWorkspacesResponse {
+  repeated Workspace items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message CreateWorkspaceRequest {
+  string organization_id = 1;
+  string idempotency_key = 2;
+  string name = 3;
+}
+
+message CreateWorkspaceResponse {
+  Workspace workspace = 1;
+  bool created = 2;
+}
+
+message ListMyWorkspacesRequest {
+  int32 page = 1;
+  // 1 to 100; 20 when absent
+  optional int32 size = 2;
+}
+
+message ListMyWorkspacesResponse {
+  repeated Workspace items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message GetWorkspaceRequest {
+  string workspace_id = 1;
+}
+
+message GetWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message EnterWorkspaceRequest {
+  string workspace_id = 1;
+}
+
+message EnterWorkspaceResponse {
+  string workspace_id = 1;
+  string organization_id = 2;
+  string user_id = 3;
+  repeated string permissions = 4;
+}
+
+message RenameWorkspaceRequest {
+  string workspace_id = 1;
+  string name = 2;
+}
+
+message RenameWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message SuspendWorkspaceRequest {
+  string workspace_id = 1;
+}
+
+message SuspendWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message ActivateWorkspaceRequest {
+  string workspace_id = 1;
+}
+
+message ActivateWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message ArchiveWorkspaceRequest {
+  string workspace_id = 1;
+}
+
+message ArchiveWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message ListWorkspaceMembershipsRequest {
+  string workspace_id = 1;
+  int32 page = 2;
+  // 1 to 100; 20 when absent
+  optional int32 size = 3;
+}
+
+message ListWorkspaceMembershipsResponse {
+  repeated Member items = 1;
+  int32 page = 2;
+  int32 size = 3;
+  int64 total = 4;
+}
+
+message AddWorkspaceMembershipRequest {
+  string workspace_id = 1;
+  string user_id = 2;
+  UnitRole role = 3;
+}
+
+message AddWorkspaceMembershipResponse {
+  Member membership = 1;
+}
+
+message ChangeWorkspaceMembershipRoleRequest {
+  string workspace_id = 1;
+  string membership_id = 2;
+  UnitRole role = 3;
+}
+
+message ChangeWorkspaceMembershipRoleResponse {
+  Member membership = 1;
+}
+
+message RevokeWorkspaceMembershipRequest {
+  string workspace_id = 1;
+  string membership_id = 2;
+}
+
+message RevokeWorkspaceMembershipResponse {
+  Member membership = 1;
 }

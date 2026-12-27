@@ -53,3 +53,9 @@ Organization and tenancy RPCs with parity tests in `GrpcIT`: `createIsIdempotent
 Compose labels (name the service on the existing routers, add an h2c route), Traefik host route in
 `platform-infra`, Go client, `grpc-adapters` skill, `CLAUDE.md` section, `.env.example`, Dockerfile `EXPOSE`.
 Verify: Go client through the gateway, including refusal codes and a deadline; independent security review.
+
+## Phase 3, first module: tenancy and organization (2026-12-28)
+
+All 35 remaining tenancy and organization operations are served, so 41 RPCs in all. The user chose one module
+first, then a review. Still REST only: entitlement, feature, design-system administration, chat staff, user search
+(`/platform/users`), and by design the chat widget and public design routes.

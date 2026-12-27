@@ -1,0 +1,32 @@
+meta {
+  name: 15 GetMe as platform admin
+  type: grpc
+  seq: 15
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.identity.v1.IdentityService/GetMe
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+  const reply = bru.grpc.response.messages.get(0);
+  if (reply) bru.setVar("secondUserId", reply.data.user_id);
+}

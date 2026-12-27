@@ -1,4 +1,4 @@
-package com.brewflock.platformservice.tenancy.internal.grpc;
+package com.brewflock.platformservice.tenancy.internal.web;
 
 import com.brewflock.contracts.tenancy.v1.ListMyTenantsRequest;
 import com.brewflock.contracts.tenancy.v1.ListMyTenantsResponse;

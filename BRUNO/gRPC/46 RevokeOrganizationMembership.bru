@@ -1,0 +1,37 @@
+meta {
+  name: 46 RevokeOrganizationMembership
+  type: grpc
+  seq: 46
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.organization.v1.OrganizationService/RevokeOrganizationMembership
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{walkTenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "organization_id": "{{walkOrgId}}",
+      "membership_id": "{{walkOrgMemberId}}"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

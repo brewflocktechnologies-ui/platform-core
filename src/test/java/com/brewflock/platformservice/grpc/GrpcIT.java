@@ -2,29 +2,27 @@ package com.brewflock.platformservice.grpc;
 
 import com.brewflock.contracts.identity.v1.GetMeRequest;
 import com.brewflock.contracts.identity.v1.IdentityServiceGrpc;
-import com.brewflock.contracts.organization.v1.CreateOrganizationRequest;
-import com.brewflock.contracts.organization.v1.GetOrganizationRequest;
-import com.brewflock.contracts.organization.v1.ListOrganizationsRequest;
-import com.brewflock.contracts.organization.v1.OrganizationServiceGrpc;
-import com.brewflock.contracts.tenancy.v1.ListMyTenantsRequest;
-import com.brewflock.contracts.tenancy.v1.ListTenantsRequest;
-import com.brewflock.contracts.tenancy.v1.TenancyServiceGrpc;
-import com.brewflock.contracts.tenancy.v1.TenantRegistryServiceGrpc;
-import com.brewflock.contracts.tenancy.v1.TenantRole;
+import com.brewflock.contracts.organization.v1.*;
+import com.brewflock.contracts.tenancy.v1.*;
 import com.brewflock.platformservice.PlatformDatabase;
 import com.brewflock.platformservice.TestIssuer;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
+import io.grpc.BindableService;
+import io.grpc.CallOptions;
+import io.grpc.MethodDescriptor;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.health.v1.HealthCheckRequest;
 import io.grpc.health.v1.HealthGrpc;
 import io.grpc.stub.AbstractStub;
+import io.grpc.stub.ClientCalls;
 import io.grpc.stub.MetadataUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.grpc.test.autoconfigure.LocalGrpcServerPort;
 import org.springframework.boot.json.JsonParserFactory;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +35,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -55,6 +54,9 @@ class GrpcIT {
 
     @LocalGrpcServerPort
     private int grpcPort;
+
+    @Autowired
+    private List<BindableService> services;
 
     private ManagedChannel channel;
     private Person owner;
@@ -199,6 +201,169 @@ class GrpcIT {
         assertThat(all.getItemsList()).anySatisfy(item -> assertThat(item.getId()).isEqualTo(tenant));
     }
 
+    /** Over every RPC, so that a new one cannot be left open or forgotten in GrpcSecurityConfig. */
+    @Test
+    void everyRpcNeedsATokenAndTheRegistryAnAdministrator() {
+        var ours = services.stream().flatMap(service -> service.bindService().getMethods().stream())
+                .map(method -> method.getMethodDescriptor())
+                .filter(method -> method.getFullMethodName().startsWith("platform."))
+                .toList();
+        assertThat(ours).hasSize(41);
+
+        for (var method : ours) {
+            String name = method.getFullMethodName();
+            assertThat(call(method, null)).as(name).isEqualTo(Status.Code.UNAUTHENTICATED);
+            var asUser = call(method, owner.token());
+            if (name.startsWith("platform.tenancy.v1.TenantRegistryService/")) {
+                assertThat(asUser).as(name).isEqualTo(Status.Code.PERMISSION_DENIED);
+            } else {
+                // An empty request is answered or found invalid: either way the rule let it through
+                assertThat(asUser).as(name).isIn(Status.Code.OK, Status.Code.INVALID_ARGUMENT);
+            }
+        }
+    }
+
+    @Test
+    void theRegistryCreatesAndMovesATenant() {
+        var admins = registry(TestIssuer.token("admin-" + UUID.randomUUID(), "platform-admin"));
+        var create = CreateTenantRequest.newBuilder().setIdempotencyKey("key-" + UUID.randomUUID())
+                .setTenantKey("g-" + UUID.randomUUID().toString().substring(0, 20)).setName("Made")
+                .setOwnerUserId(owner.userId()).build();
+
+        var made = admins.createTenant(create);
+        String id = made.getTenant().getId();
+        assertThat(made.getCreated()).isTrue();
+        assertThat(admins.createTenant(create).getCreated()).isFalse();
+        refused(Status.Code.ALREADY_EXISTS, () -> admins.createTenant(
+                create.toBuilder().setIdempotencyKey("key-" + UUID.randomUUID()).build()));
+        refused(Status.Code.INVALID_ARGUMENT,
+                () -> admins.createTenant(create.toBuilder().setTenantKey("Not A Key").build()));
+
+        var of = GetTenantRequest.newBuilder().setTenantId(id).build();
+        assertThat(admins.getTenant(of).getTenant()).isEqualTo(made.getTenant());
+        assertThat(admins.renameTenant(RenameTenantRequest.newBuilder().setTenantId(id).setName("Renamed").build())
+                .getTenant().getName()).isEqualTo("Renamed");
+        assertThat(admins.suspendTenant(SuspendTenantRequest.newBuilder().setTenantId(id).build())
+                .getTenant().getStatus()).isEqualTo(TenantStatus.TENANT_STATUS_SUSPENDED);
+        refused(Status.Code.PERMISSION_DENIED, () -> current(owner.token(), id)
+                .getCurrentTenant(GetCurrentTenantRequest.getDefaultInstance()));
+        assertThat(admins.activateTenant(ActivateTenantRequest.newBuilder().setTenantId(id).build())
+                .getTenant().getStatus()).isEqualTo(TenantStatus.TENANT_STATUS_ACTIVE);
+        assertThat(admins.listTenantMemberships(ListTenantMembershipsRequest.newBuilder().setTenantId(id).build())
+                .getItemsList()).singleElement()
+                .satisfies(m -> assertThat(m.getRole()).isEqualTo(TenantRole.TENANT_ROLE_OWNER));
+        assertThat(admins.listAuditEvents(ListAuditEventsRequest.newBuilder().setTenantId(id).build())
+                .getItemsList()).extracting(AuditEvent::getAction).contains("tenant.created", "tenant.activated");
+        refused(Status.Code.NOT_FOUND, () -> admins.getTenant(
+                GetTenantRequest.newBuilder().setTenantId(UUID.randomUUID().toString()).build()));
+    }
+
+    @Test
+    void theSelectedTenantAndItsMembers() {
+        var mine = current(owner.token(), tenant);
+        Person friend = person();
+        var add = AddMembershipRequest.newBuilder().setUserId(friend.userId())
+                .setRole(TenantRole.TENANT_ROLE_MEMBER).build();
+
+        assertThat(mine.getCurrentTenant(GetCurrentTenantRequest.getDefaultInstance()).getTenant().getId())
+                .isEqualTo(tenant);
+        assertThat(mine.renameCurrentTenant(RenameCurrentTenantRequest.newBuilder().setName("Mine").build())
+                .getTenant().getName()).isEqualTo("Mine");
+        refused(Status.Code.INVALID_ARGUMENT,
+                () -> mine.addMembership(add.toBuilder().clearRole().build()));
+        refused(Status.Code.INVALID_ARGUMENT,
+                () -> mine.lookupUser(LookupUserRequest.getDefaultInstance()));
+        refused(Status.Code.NOT_FOUND,
+                () -> mine.lookupUser(LookupUserRequest.newBuilder().setEmail("nobody@example.test").build()));
+
+        String membership = mine.addMembership(add).getMembership().getId();
+        var asFriend = current(friend.token(), tenant);
+        refused(Status.Code.PERMISSION_DENIED, () -> asFriend.renameCurrentTenant(
+                RenameCurrentTenantRequest.newBuilder().setName("No").build()));
+        assertThat(mine.listMemberships(ListMembershipsRequest.getDefaultInstance()).getTotal()).isEqualTo(2);
+        assertThat(mine.changeMembershipRole(ChangeMembershipRoleRequest.newBuilder().setMembershipId(membership)
+                .setRole(TenantRole.TENANT_ROLE_ADMIN).build()).getMembership().getRole())
+                .isEqualTo(TenantRole.TENANT_ROLE_ADMIN);
+        var revoked = mine.revokeMembership(RevokeMembershipRequest.newBuilder().setMembershipId(membership).build())
+                .getMembership();
+        assertThat(revoked.getStatus()).isEqualTo(MembershipStatus.MEMBERSHIP_STATUS_REVOKED);
+        assertThat(revoked.hasRevokeTime()).isTrue();
+        refused(Status.Code.PERMISSION_DENIED,
+                () -> asFriend.getCurrentTenant(GetCurrentTenantRequest.getDefaultInstance()));
+    }
+
+    @Test
+    void organizationsAndWorkspacesOverTheirWholeLife() {
+        var organizations = organizations(owner.token(), tenant);
+        var workspaces = workspaces(owner.token(), tenant);
+        String organization = organizations.createOrganization(CreateOrganizationRequest.newBuilder()
+                .setIdempotencyKey("key-" + UUID.randomUUID()).setName("Org").build()).getOrganization().getId();
+        assertThat(organizations.renameOrganization(RenameOrganizationRequest.newBuilder()
+                .setOrganizationId(organization).setName("Org 2").build()).getOrganization().getName())
+                .isEqualTo("Org 2");
+
+        var create = CreateWorkspaceRequest.newBuilder().setOrganizationId(organization)
+                .setIdempotencyKey("key-" + UUID.randomUUID()).setName("Desk").build();
+        String workspace = organizations.createWorkspace(create).getWorkspace().getId();
+        assertThat(organizations.createWorkspace(create).getCreated()).isFalse();
+        assertThat(organizations.listWorkspaces(ListWorkspacesRequest.newBuilder()
+                .setOrganizationId(organization).build()).getTotal()).isEqualTo(1);
+
+        Person agent = person();
+        current(owner.token(), tenant).addMembership(AddMembershipRequest.newBuilder()
+                .setUserId(agent.userId()).setRole(TenantRole.TENANT_ROLE_MEMBER).build());
+        var inOrganization = organizations.addOrganizationMembership(AddOrganizationMembershipRequest.newBuilder()
+                .setOrganizationId(organization).setUserId(agent.userId()).setRole(UnitRole.UNIT_ROLE_MEMBER)
+                .build()).getMembership();
+        var inWorkspace = workspaces.addWorkspaceMembership(AddWorkspaceMembershipRequest.newBuilder()
+                .setWorkspaceId(workspace).setUserId(agent.userId()).setRole(UnitRole.UNIT_ROLE_MEMBER)
+                .build()).getMembership();
+        var enter = EnterWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build();
+        assertThat(workspaces(agent.token(), tenant).enterWorkspace(enter).getUserId()).isEqualTo(agent.userId());
+        assertThat(workspaces(agent.token(), tenant)
+                .listMyWorkspaces(ListMyWorkspacesRequest.getDefaultInstance()).getTotal()).isEqualTo(1);
+        refused(Status.Code.PERMISSION_DENIED, () -> workspaces(agent.token(), tenant).archiveWorkspace(
+                ArchiveWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build()));
+        assertThat(organizations.listOrganizationMemberships(ListOrganizationMembershipsRequest.newBuilder()
+                .setOrganizationId(organization).build()).getItemsList())
+                .extracting(Member::getId).contains(inOrganization.getId());
+        assertThat(workspaces.changeWorkspaceMembershipRole(ChangeWorkspaceMembershipRoleRequest.newBuilder()
+                .setWorkspaceId(workspace).setMembershipId(inWorkspace.getId()).setRole(UnitRole.UNIT_ROLE_ADMIN)
+                .build()).getMembership().getRole()).isEqualTo(UnitRole.UNIT_ROLE_ADMIN);
+        assertThat(organizations.changeOrganizationMembershipRole(ChangeOrganizationMembershipRoleRequest
+                .newBuilder().setOrganizationId(organization).setMembershipId(inOrganization.getId())
+                .setRole(UnitRole.UNIT_ROLE_ADMIN).build()).getMembership().getRole())
+                .isEqualTo(UnitRole.UNIT_ROLE_ADMIN);
+        assertThat(workspaces.listWorkspaceMemberships(ListWorkspaceMembershipsRequest.newBuilder()
+                .setWorkspaceId(workspace).build()).getItemsList())
+                .extracting(Member::getId).contains(inWorkspace.getId());
+        assertThat(workspaces.revokeWorkspaceMembership(RevokeWorkspaceMembershipRequest.newBuilder()
+                .setWorkspaceId(workspace).setMembershipId(inWorkspace.getId()).build()).getMembership().getStatus())
+                .isEqualTo(MemberStatus.MEMBER_STATUS_REVOKED);
+        assertThat(organizations.revokeOrganizationMembership(RevokeOrganizationMembershipRequest.newBuilder()
+                .setOrganizationId(organization).setMembershipId(inOrganization.getId()).build())
+                .getMembership().getStatus()).isEqualTo(MemberStatus.MEMBER_STATUS_REVOKED);
+        refused(Status.Code.PERMISSION_DENIED, () -> workspaces(agent.token(), tenant).enterWorkspace(enter));
+
+        var one = GetWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build();
+        assertThat(workspaces.renameWorkspace(RenameWorkspaceRequest.newBuilder().setWorkspaceId(workspace)
+                .setName("Desk 2").build()).getWorkspace().getName()).isEqualTo("Desk 2");
+        workspaces.suspendWorkspace(SuspendWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build());
+        assertThat(workspaces.getWorkspace(one).getWorkspace().getStatus())
+                .isEqualTo(WorkspaceStatus.WORKSPACE_STATUS_SUSPENDED);
+        workspaces.activateWorkspace(ActivateWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build());
+        workspaces.archiveWorkspace(ArchiveWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build());
+        refused(Status.Code.FAILED_PRECONDITION, () -> workspaces.activateWorkspace(
+                ActivateWorkspaceRequest.newBuilder().setWorkspaceId(workspace).build()));
+        organizations.suspendOrganization(
+                SuspendOrganizationRequest.newBuilder().setOrganizationId(organization).build());
+        organizations.activateOrganization(
+                ActivateOrganizationRequest.newBuilder().setOrganizationId(organization).build());
+        assertThat(organizations.archiveOrganization(
+                ArchiveOrganizationRequest.newBuilder().setOrganizationId(organization).build())
+                .getOrganization().getStatus()).isEqualTo(OrganizationStatus.ORGANIZATION_STATUS_ARCHIVED);
+    }
+
     // ---- helpers ----
 
     private static void refused(Status.Code code, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
@@ -229,6 +394,28 @@ class GrpcIT {
 
     private TenantRegistryServiceGrpc.TenantRegistryServiceBlockingStub registry(String token) {
         return as(TenantRegistryServiceGrpc.newBlockingStub(channel), token, null);
+    }
+
+    private Status.Code call(MethodDescriptor<?, ?> method, String token) {
+        @SuppressWarnings("unchecked")
+        var typed = (MethodDescriptor<Object, Object>) method;
+        var empty = typed.parseRequest(java.io.InputStream.nullInputStream());
+        var through = token == null ? channel : io.grpc.ClientInterceptors.intercept(channel,
+                MetadataUtils.newAttachHeadersInterceptor(headers(token, tenant)));
+        try {
+            ClientCalls.blockingUnaryCall(through, typed, CallOptions.DEFAULT, empty);
+            return Status.Code.OK;
+        } catch (StatusRuntimeException e) {
+            return e.getStatus().getCode();
+        }
+    }
+
+    private CurrentTenantServiceGrpc.CurrentTenantServiceBlockingStub current(String token, String tenantId) {
+        return as(CurrentTenantServiceGrpc.newBlockingStub(channel), token, tenantId);
+    }
+
+    private WorkspaceServiceGrpc.WorkspaceServiceBlockingStub workspaces(String token, String tenantId) {
+        return as(WorkspaceServiceGrpc.newBlockingStub(channel), token, tenantId);
     }
 
     private Person person() {

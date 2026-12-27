@@ -1,5 +1,6 @@
 // Calls platform-core's gRPC API from Go and checks the answers and refusals. It only reads, except that the
-// first call provisions the token's user; CREATE=1 also creates one organization in TENANT_ID.
+// first call provisions the token's user. CREATE=1 also creates one organization in TENANT_ID and, with
+// ADMIN_TOKEN, a tenant in which it calls every tenancy and organization operation (walk.go).
 //
 //	TOKEN=<access token> [ADMIN_TOKEN=<platform administrator's>] [GRPC_TARGET=127.0.0.1:80] [GRPC_AUTHORITY=grpc.platform.localhost] go run .
 package main
@@ -131,6 +132,12 @@ func main() {
 				fmt.Println("FAIL idempotency or enum")
 			}
 		}
+	}
+
+	if admin := os.Getenv("ADMIN_TOKEN"); admin != "" && os.Getenv("CREATE") == "1" {
+		through := grpc.ClientConnInterface(connection)
+		walk(&through, signedIn, metadata.AppendToOutgoingContext(root, "authorization", "Bearer "+admin),
+			me.GetUserId())
 	}
 
 	if failed {
