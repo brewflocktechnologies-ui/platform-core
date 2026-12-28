@@ -16,7 +16,7 @@ The service owns no infrastructure. Under `E:\AGENTICAI-SUPPORT-PLATFORM`, its n
 | Local stack | `INFRA\platform-infra` | Every local container (Postgres `platform-db-local`, Traefik, SonarQube, Microcks and the other shared services); Docker network `platform-local` |
 | This service | `BE\platform-core` | The app and its container |
 
-Repo skills in `.claude/skills/` cover the recurring work (`feature-flags-and-entitlements`, `tenant-context-and-rls`, `keycloak-jwt-security`, `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
+Skills live in the central `platform-skills` plugin ([brewflocktechnologies-ui/platform-skills](https://github.com/brewflocktechnologies-ui/platform-skills)), not in this repository. Load it with `claude --plugin-dir <your clone>`, or set `CLAUDE_CODE_PLUGIN_DIRS` to the clone. Invoke a skill as `platform-skills:<name>`. Its skills for this repository cover the recurring work (`feature-flags-and-entitlements`, `tenant-context-and-rls`, `keycloak-jwt-security`, `running-local-stack`, `mapping-entities-to-platform-db`, `adding-api-endpoint`, `fifteen-factor-review`) and how code is written here (`writing-java-25-code`, `spring-boot-practices`, `spring-modulith-modules`, `applying-solid-design`, `test-driving-changes`).
 
 ## Branches and pull requests
 
