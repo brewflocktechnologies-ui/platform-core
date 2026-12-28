@@ -2,5 +2,30 @@
   "version": "1",
   "name": "platform-core",
   "type": "collection",
-  "ignore": ["node_modules", ".git"]
+  "ignore": [
+    "node_modules",
+    ".git"
+  ],
+  "protobuf": {
+    "protoFiles": [
+      {
+        "path": "../src/main/proto/platform/identity/v1/identity.proto",
+        "type": "file"
+      },
+      {
+        "path": "../src/main/proto/platform/tenancy/v1/tenancy.proto",
+        "type": "file"
+      },
+      {
+        "path": "../src/main/proto/platform/organization/v1/organization.proto",
+        "type": "file"
+      }
+    ],
+    "importPaths": [
+      {
+        "path": "../src/main/proto",
+        "enabled": true
+      }
+    ]
+  }
 }

@@ -1,0 +1,33 @@
+meta {
+  name: 18 RenameTenant
+  type: grpc
+  seq: 18
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.tenancy.v1.TenantRegistryService/RenameTenant
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "tenant_id": "{{walkTenantId}}",
+      "name": "gRPC walked"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

@@ -1,0 +1,27 @@
+meta {
+  name: 62 Add the agent to the workspace (REST)
+  type: http
+  seq: 62
+}
+
+post {
+  url: {{baseUrl}}/api/v1/workspaces/{{chatWsId}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{chatTenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{userId}}", "role": "MEMBER"}
+}
+
+assert {
+  res.status: eq 200
+}

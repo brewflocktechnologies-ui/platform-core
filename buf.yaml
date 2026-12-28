@@ -1,0 +1,10 @@
+# buf lint; buf breaking --against ".git#branch=origin/dev"; buf format -d
+version: v2
+modules:
+  - path: src/main/proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

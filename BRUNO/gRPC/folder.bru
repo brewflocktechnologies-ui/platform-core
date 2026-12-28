@@ -1,0 +1,15 @@
+meta {
+  name: gRPC
+}
+
+docs {
+  platform-core's gRPC API. Run the requests in order in the Bruno app (the Bruno CLI skips gRPC).
+  Environment Local Gateway (grpc.platform.localhost) or Local Direct (localhost:9095). The messages come from
+  `src/main/proto`. Needs `BRUNO/.env` as for the Identity folder. Request 04 creates the tenant `grpc-demo` over
+  REST on its first run, and 08 one organization in it.
+  Requests 15 on call every other tenancy and organization operation, in a new tenant each run (tenants cannot
+  be deleted).
+  Requests 52 on call the chat, subscription, feature and user-search operations in a new tenant each run; the
+  customer side of chat is the widget's REST API. An offer lasts 30 s and a heartbeat 45 s, so when sending
+  them by hand, do not pause between the heartbeat and Disconnect.
+}

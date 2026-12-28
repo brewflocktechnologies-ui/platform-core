@@ -1,0 +1,30 @@
+meta {
+  name: 52 Admin identity (REST)
+  type: http
+  seq: 52
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:pre-request {
+  bru.setVar("chatRun", Date.now().toString(36));
+  bru.setVar("chatClientSessionId", bru.interpolate("{{$randomUUID}}"));
+  bru.setVar("chatFirstMessageId", bru.interpolate("{{$randomUUID}}"));
+  bru.setVar("chatReplyMessageId", bru.interpolate("{{$randomUUID}}"));
+}
+
+script:post-response {
+  bru.setVar("adminUserId", res.body.userId);
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,32 @@
+meta {
+  name: 58 Chat workspace (REST)
+  type: http
+  seq: 58
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/{{chatOrgId}}/workspaces
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: grpc-chat-{{chatRun}}-ws
+  X-Tenant-ID: {{chatTenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"name": "Support"}
+}
+
+script:post-response {
+  bru.setVar("chatWsId", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

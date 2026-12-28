@@ -1,0 +1,36 @@
+meta {
+  name: 24 RenameCurrentTenant
+  type: grpc
+  seq: 24
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.tenancy.v1.CurrentTenantService/RenameCurrentTenant
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{walkTenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "name": "Ours"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

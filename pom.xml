@@ -107,6 +107,17 @@
 			<version>2.27.0</version>
 		</dependency>
 
+		<!-- gRPC server beside REST; contracts in src/main/proto -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-grpc-server</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-grpc-server-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<!-- OpenAPI 3 + Swagger UI (3.x line = Spring Boot 4) -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
@@ -163,6 +174,11 @@
 	</dependencies>
 	<build>
 		<plugins>
+			<!-- Java from src/main/proto; version and execution come from the Boot parent -->
+			<plugin>
+				<groupId>io.github.ascopes</groupId>
+				<artifactId>protobuf-maven-plugin</artifactId>
+			</plugin>
 			<plugin>
 				<groupId>org.graalvm.buildtools</groupId>
 				<artifactId>native-maven-plugin</artifactId>
@@ -178,6 +194,7 @@
 				<configuration>
 					<systemPropertyVariables>
 						<app.metrics.port>0</app.metrics.port>
+						<spring.grpc.server.port>0</spring.grpc.server.port>
 						<logging.file.name></logging.file.name>
 						<!-- Chat tests tick the workers themselves -->
 						<app.chat.workers-enabled>false</app.chat.workers-enabled>
@@ -194,6 +211,7 @@
 				<configuration>
 					<systemPropertyVariables>
 						<app.metrics.port>0</app.metrics.port>
+						<spring.grpc.server.port>0</spring.grpc.server.port>
 						<logging.file.name></logging.file.name>
 						<!-- Chat tests tick the workers themselves -->
 						<app.chat.workers-enabled>false</app.chat.workers-enabled>

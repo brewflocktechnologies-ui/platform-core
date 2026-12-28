@@ -1,0 +1,32 @@
+meta {
+  name: 21 ListTenantMemberships
+  type: grpc
+  seq: 21
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.tenancy.v1.TenantRegistryService/ListTenantMemberships
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "tenant_id": "{{walkTenantId}}"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

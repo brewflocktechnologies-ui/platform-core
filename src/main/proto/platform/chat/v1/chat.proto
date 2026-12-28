@@ -1,0 +1,537 @@
+syntax = "proto3";
+
+package platform.chat.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/brewflocktechnologies-ui/platform-core/gen/platform/chat/v1;chatv1";
+option java_multiple_files = true;
+option java_package = "com.brewflock.contracts.chat.v1";
+
+// Chat for staff. Every call names the tenant in the metadata entry x-tenant-id; it only selects, membership is
+// checked. Customers (the widget) use REST only, and so do a widget site's saved settings. An enum value is the
+// REST string after its prefix. An absent optional field is null in the REST JSON.
+
+service ChatSetupService {
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/inboxes. 201 when created, else 200.
+  rpc CreateInbox(CreateInboxRequest) returns (CreateInboxResponse);
+  // REST: PATCH /api/v1/chat/workspaces/{workspaceId}/inboxes/{inboxId}
+  rpc UpdateInbox(UpdateInboxRequest) returns (UpdateInboxResponse);
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/inboxes
+  rpc ListInboxes(ListInboxesRequest) returns (ListInboxesResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/widget-sites. Always 201.
+  rpc CreateWidgetSite(CreateWidgetSiteRequest) returns (CreateWidgetSiteResponse);
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/widget-sites
+  rpc ListWidgetSites(ListWidgetSitesRequest) returns (ListWidgetSitesResponse);
+  // REST: PATCH /api/v1/chat/workspaces/{workspaceId}/widget-sites/{siteId}
+  rpc UpdateWidgetSite(UpdateWidgetSiteRequest) returns (UpdateWidgetSiteResponse);
+}
+
+service ChatAgentService {
+  // REST: GET /api/v1/chat/agents/me
+  rpc GetMyAgent(GetMyAgentRequest) returns (GetMyAgentResponse);
+  // REST: PUT /api/v1/chat/agents/me/status
+  rpc SetMyStatus(SetMyStatusRequest) returns (SetMyStatusResponse);
+  // REST: PUT /api/v1/chat/agents/me/sessions/{clientSessionId}
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  // REST: DELETE /api/v1/chat/agents/me/sessions/{clientSessionId}. 204.
+  rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
+  // REST: GET /api/v1/chat/agents/me/offers
+  rpc ListMyOffers(ListMyOffersRequest) returns (ListMyOffersResponse);
+  // REST: GET /api/v1/chat/agents/me/conversations
+  rpc ListMyConversations(ListMyConversationsRequest) returns (ListMyConversationsResponse);
+  // REST: PUT /api/v1/chat/workspaces/{workspaceId}/agents/{userId}
+  rpc EnrolAgent(EnrolAgentRequest) returns (EnrolAgentResponse);
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/agents
+  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
+  // REST: PUT /api/v1/chat/workspaces/{workspaceId}/inboxes/{inboxId}/agents/{userId}
+  rpc SetInboxAgent(SetInboxAgentRequest) returns (SetInboxAgentResponse);
+}
+
+service ChatAssignmentService {
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/inboxes/{inboxId}/queue
+  rpc ListQueue(ListQueueRequest) returns (ListQueueResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/queue-entries/{entryId}/claim
+  rpc ClaimQueueEntry(ClaimQueueEntryRequest) returns (ClaimQueueEntryResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/assignments/{assignmentId}/accept
+  rpc AcceptAssignment(AcceptAssignmentRequest) returns (AcceptAssignmentResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/assignments/{assignmentId}/decline
+  rpc DeclineAssignment(DeclineAssignmentRequest) returns (DeclineAssignmentResponse);
+}
+
+service ChatConversationService {
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/conversations
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}
+  rpc GetConversation(GetConversationRequest) returns (GetConversationResponse);
+  // REST: GET /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/messages. before_seq or after_seq, not both.
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/messages. 201 when created, else 200.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  // REST: PUT /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/read-cursor
+  rpc SetReadCursor(SetReadCursorRequest) returns (SetReadCursorResponse);
+  // REST: PUT /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/delivered-cursor
+  rpc SetDeliveredCursor(SetDeliveredCursorRequest) returns (SetDeliveredCursorResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/typing. 204.
+  rpc SetTyping(SetTypingRequest) returns (SetTypingResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/close
+  rpc CloseConversation(CloseConversationRequest) returns (CloseConversationResponse);
+  // REST: POST /api/v1/chat/workspaces/{workspaceId}/conversations/{conversationId}/transfer
+  rpc TransferConversation(TransferConversationRequest) returns (TransferConversationResponse);
+}
+
+service ChatRealtimeService {
+  // REST: POST /api/v1/chat/agents/me/realtime/token
+  rpc CreateRealtimeToken(CreateRealtimeTokenRequest) returns (CreateRealtimeTokenResponse);
+}
+
+enum InboxStatus {
+  INBOX_STATUS_UNSPECIFIED = 0;
+  INBOX_STATUS_ACTIVE = 1;
+  INBOX_STATUS_INACTIVE = 2;
+}
+
+enum AgentStatus {
+  AGENT_STATUS_UNSPECIFIED = 0;
+  AGENT_STATUS_AVAILABLE = 1;
+  AGENT_STATUS_BUSY = 2;
+  AGENT_STATUS_AWAY = 3;
+  AGENT_STATUS_BREAK = 4;
+  AGENT_STATUS_OFFLINE = 5;
+}
+
+enum QueueEntryStatus {
+  QUEUE_ENTRY_STATUS_UNSPECIFIED = 0;
+  QUEUE_ENTRY_STATUS_WAITING = 1;
+  QUEUE_ENTRY_STATUS_OFFERED = 2;
+  QUEUE_ENTRY_STATUS_CONSUMED = 3;
+  QUEUE_ENTRY_STATUS_CANCELLED = 4;
+}
+
+enum AssignmentStatus {
+  ASSIGNMENT_STATUS_UNSPECIFIED = 0;
+  ASSIGNMENT_STATUS_OFFERED = 1;
+  ASSIGNMENT_STATUS_ACTIVE = 2;
+  ASSIGNMENT_STATUS_DECLINED = 3;
+  ASSIGNMENT_STATUS_EXPIRED = 4;
+  ASSIGNMENT_STATUS_RELEASED = 5;
+  ASSIGNMENT_STATUS_REVOKED = 6;
+}
+
+enum AssignmentSource {
+  ASSIGNMENT_SOURCE_UNSPECIFIED = 0;
+  ASSIGNMENT_SOURCE_AUTO = 1;
+  ASSIGNMENT_SOURCE_MANUAL_PICK = 2;
+}
+
+enum ConversationLifecycle {
+  CONVERSATION_LIFECYCLE_UNSPECIFIED = 0;
+  CONVERSATION_LIFECYCLE_OPEN = 1;
+  CONVERSATION_LIFECYCLE_CLOSED = 2;
+}
+
+enum HandlingState {
+  HANDLING_STATE_UNSPECIFIED = 0;
+  HANDLING_STATE_UNASSIGNED = 1;
+  HANDLING_STATE_QUEUED = 2;
+  HANDLING_STATE_OFFERED = 3;
+  HANDLING_STATE_HUMAN_ACTIVE = 4;
+}
+
+enum SenderType {
+  SENDER_TYPE_UNSPECIFIED = 0;
+  SENDER_TYPE_CUSTOMER = 1;
+  SENDER_TYPE_AGENT = 2;
+  SENDER_TYPE_SYSTEM = 3;
+}
+
+message Inbox {
+  string id = 1;
+  string workspace_id = 2;
+  string code = 3;
+  string name = 4;
+  InboxStatus status = 5;
+}
+
+message WidgetSite {
+  string id = 1;
+  string workspace_id = 2;
+  string inbox_id = 3;
+  string name = 4;
+  string public_key = 5;
+  repeated string allowed_origins = 6;
+  bool allow_anonymous = 7;
+  bool enabled = 8;
+}
+
+message Agent {
+  string user_id = 1;
+  AgentStatus status = 2;
+  int32 max_concurrent = 3;
+  int32 active_count = 4;
+  int32 reserved_count = 5;
+  bool connected = 6;
+  repeated string inbox_ids = 7;
+}
+
+message Assignment {
+  string id = 1;
+  string workspace_id = 2;
+  string inbox_id = 3;
+  string conversation_id = 4;
+  optional string queue_entry_id = 5;
+  string agent_user_id = 6;
+  AssignmentStatus status = 7;
+  AssignmentSource source = 8;
+  google.protobuf.Timestamp offered_at = 9;
+  google.protobuf.Timestamp offer_expires_at = 10;
+  google.protobuf.Timestamp accepted_at = 11;
+  google.protobuf.Timestamp released_at = 12;
+  optional string subject = 13;
+  optional string customer_display_name = 14;
+}
+
+message QueueEntry {
+  string id = 1;
+  string conversation_id = 2;
+  string inbox_id = 3;
+  QueueEntryStatus status = 4;
+  google.protobuf.Timestamp queued_at = 5;
+  int32 attempt_count = 6;
+  optional string subject = 7;
+  optional string customer_display_name = 8;
+}
+
+message Customer {
+  string contact_id = 1;
+  optional string display_name = 2;
+}
+
+// A conversation as staff see it
+message Conversation {
+  string id = 1;
+  string workspace_id = 2;
+  string inbox_id = 3;
+  ConversationLifecycle lifecycle = 4;
+  HandlingState handling_state = 5;
+  optional string subject = 6;
+  int64 last_message_seq = 7;
+  google.protobuf.Timestamp last_message_at = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp closed_at = 10;
+  optional string close_reason = 11;
+  optional int64 my_last_read_seq = 12;
+  int64 peer_last_read_seq = 13;
+  int64 peer_last_delivered_seq = 14;
+  int64 version = 15;
+  Customer customer = 16;
+  optional string assigned_agent_user_id = 17;
+}
+
+message Message {
+  string id = 1;
+  string conversation_id = 2;
+  int64 seq = 3;
+  SenderType sender_type = 4;
+  optional string participant_id = 5;
+  optional string client_message_id = 6;
+  optional string body = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateInboxRequest {
+  string workspace_id = 1;
+  // [a-z0-9-]{2,40}
+  string code = 2;
+  // Not blank, at most 100 characters
+  string name = 3;
+}
+
+message CreateInboxResponse {
+  Inbox inbox = 1;
+  // False when it was already there (REST: 200 instead of 201)
+  bool created = 2;
+}
+
+message UpdateInboxRequest {
+  string workspace_id = 1;
+  string inbox_id = 2;
+  // Absent: unchanged, as below
+  optional string name = 3;
+  optional InboxStatus status = 4;
+}
+
+message UpdateInboxResponse {
+  Inbox inbox = 1;
+}
+
+message ListInboxesRequest {
+  string workspace_id = 1;
+}
+
+message ListInboxesResponse {
+  repeated Inbox items = 1;
+}
+
+message CreateWidgetSiteRequest {
+  string workspace_id = 1;
+  string inbox_id = 2;
+  string name = 3;
+  // 1 to 20 origins
+  repeated string allowed_origins = 4;
+  // Required
+  optional bool allow_anonymous = 5;
+}
+
+message CreateWidgetSiteResponse {
+  WidgetSite widget_site = 1;
+}
+
+message ListWidgetSitesRequest {
+  string workspace_id = 1;
+}
+
+message ListWidgetSitesResponse {
+  repeated WidgetSite items = 1;
+}
+
+message AllowedOrigins {
+  repeated string origins = 1;
+}
+
+message UpdateWidgetSiteRequest {
+  string workspace_id = 1;
+  string site_id = 2;
+  // Absent: unchanged, as below
+  optional string name = 3;
+  // Present and empty is refused
+  AllowedOrigins allowed_origins = 4;
+  optional bool allow_anonymous = 5;
+  optional bool enabled = 6;
+}
+
+message UpdateWidgetSiteResponse {
+  WidgetSite widget_site = 1;
+}
+
+message GetMyAgentRequest {}
+
+message GetMyAgentResponse {
+  Agent agent = 1;
+}
+
+message SetMyStatusRequest {
+  AgentStatus status = 1;
+}
+
+message SetMyStatusResponse {
+  Agent agent = 1;
+}
+
+message HeartbeatRequest {
+  string client_session_id = 1;
+}
+
+message HeartbeatResponse {
+  string client_session_id = 1;
+  google.protobuf.Timestamp lease_expires_at = 2;
+}
+
+message DisconnectRequest {
+  string client_session_id = 1;
+}
+
+message DisconnectResponse {}
+
+message ListMyOffersRequest {}
+
+message ListMyOffersResponse {
+  repeated Assignment items = 1;
+}
+
+message ListMyConversationsRequest {}
+
+message ListMyConversationsResponse {
+  repeated Conversation items = 1;
+}
+
+message EnrolAgentRequest {
+  string workspace_id = 1;
+  string user_id = 2;
+  // Required, 0 to 50
+  optional int32 max_concurrent = 3;
+}
+
+message EnrolAgentResponse {
+  Agent agent = 1;
+}
+
+message ListAgentsRequest {
+  string workspace_id = 1;
+}
+
+message ListAgentsResponse {
+  repeated Agent items = 1;
+}
+
+message SetInboxAgentRequest {
+  string workspace_id = 1;
+  string inbox_id = 2;
+  string user_id = 3;
+  // Required
+  optional bool enabled = 4;
+}
+
+message SetInboxAgentResponse {
+  Agent agent = 1;
+}
+
+message ListQueueRequest {
+  string workspace_id = 1;
+  string inbox_id = 2;
+  // 1 to 100; 50 when absent
+  optional int32 limit = 3;
+}
+
+message ListQueueResponse {
+  repeated QueueEntry items = 1;
+}
+
+message ClaimQueueEntryRequest {
+  string workspace_id = 1;
+  string entry_id = 2;
+}
+
+message ClaimQueueEntryResponse {
+  Assignment assignment = 1;
+}
+
+message AcceptAssignmentRequest {
+  string workspace_id = 1;
+  string assignment_id = 2;
+}
+
+message AcceptAssignmentResponse {
+  Assignment assignment = 1;
+}
+
+message DeclineAssignmentRequest {
+  string workspace_id = 1;
+  string assignment_id = 2;
+}
+
+message DeclineAssignmentResponse {
+  Assignment assignment = 1;
+}
+
+message ListConversationsRequest {
+  string workspace_id = 1;
+  optional ConversationLifecycle lifecycle = 2;
+  optional string inbox_id = 3;
+  // 1 to 100; 50 when absent
+  optional int32 limit = 4;
+  optional string before_id = 5;
+}
+
+message ListConversationsResponse {
+  repeated Conversation items = 1;
+}
+
+message GetConversationRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+}
+
+message GetConversationResponse {
+  Conversation conversation = 1;
+}
+
+message ListMessagesRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  optional int64 before_seq = 3;
+  optional int64 after_seq = 4;
+  // 1 to 100; 50 when absent
+  optional int32 limit = 5;
+}
+
+message ListMessagesResponse {
+  repeated Message items = 1;
+  int64 last_message_seq = 2;
+  bool has_more = 3;
+}
+
+message SendMessageRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  string client_message_id = 3;
+  // Not blank, at most 8192 bytes
+  string body = 4;
+}
+
+message SendMessageResponse {
+  Message message = 1;
+  // False for the replay of an earlier client_message_id (REST: 200 instead of 201)
+  bool created = 2;
+}
+
+message SetReadCursorRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  // Required, not negative
+  optional int64 last_read_seq = 3;
+}
+
+message SetReadCursorResponse {
+  string conversation_id = 1;
+  int64 last_read_seq = 2;
+}
+
+message SetDeliveredCursorRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  // Required, not negative
+  optional int64 last_delivered_seq = 3;
+}
+
+message SetDeliveredCursorResponse {
+  string conversation_id = 1;
+  int64 last_delivered_seq = 2;
+}
+
+message SetTypingRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  // Required
+  optional bool typing = 3;
+}
+
+message SetTypingResponse {}
+
+message CloseConversationRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+}
+
+message CloseConversationResponse {
+  Conversation conversation = 1;
+}
+
+message TransferConversationRequest {
+  string workspace_id = 1;
+  string conversation_id = 2;
+  string to_inbox_id = 3;
+}
+
+message TransferConversationResponse {
+  Conversation conversation = 1;
+}
+
+message CreateRealtimeTokenRequest {}
+
+message CreateRealtimeTokenResponse {
+  string token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  repeated string channels = 3;
+  optional string endpoint = 4;
+}

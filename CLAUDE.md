@@ -107,6 +107,14 @@ UPDATE platform.chat_pending_work SET due_at = now() WHERE tenant_id = '<tenant>
 
 **Realtime.** `RealtimeConsumer` maps each event to channels (`RealtimeRouting`) and sends it through Centrifugo's `/api/batch`; after 40 deliveries (about 20 minutes) it is dropped, counted in `chat.realtime.dropped`, and clients catch up over REST. A supervisor, enrolled as an agent or not, also gets every inbox channel of the workspaces they supervise (those push `queue.changed` only). `POST .../realtime/token` answers an HS256 token (5 min) whose `channels` claim subscribes the client server side: `chat:tenant:{t}:contact:{c}`, `...:agent:{user}`, `...:inbox:{inbox}`. Clients never subscribe themselves. Revoking a customer session and taking an agent out of an inbox disconnect the live connection (code 4000, so the client reconnects and asks for a new token, which checks access; best effort). The application starts and serves chat with NATS or Centrifugo down.
 
+## gRPC
+
+Every operation the web apps call through the BFF is also served over gRPC, 76 RPCs: identity, tenancy,
+organization, entitlement, feature and chat staff (`src/main/proto`, port `GRPC_PORT` 9095, gateway
+`grpc.platform.localhost`, not public on stage). `config/GrpcSecurityConfig` refuses every RPC it does not list,
+and repeats the platform-administrator rule that REST has by URL. Adapters validate what controllers validate and
+hold no rule. `GRPC_REFLECTION_ENABLED` is off by default. Read the `grpc-adapters` skill before changing it.
+
 ## Telemetry
 
 Off or local unless the environment says otherwise; collected by `INFRA\platform-infra` (`docs/observability` there).

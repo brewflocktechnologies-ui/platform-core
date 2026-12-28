@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package platform.feature.v1;
+
+import "platform/entitlement/v1/entitlement.proto";
+
+option go_package = "github.com/brewflocktechnologies-ui/platform-core/gen/platform/feature/v1;featurev1";
+option java_multiple_files = true;
+option java_package = "com.brewflock.contracts.feature.v1";
+
+// For members of the tenant: every call verifies an active membership.
+service FeatureService {
+  // The tenant is the metadata entry x-tenant-id. REST: GET /api/v1/me/capabilities
+  rpc GetMyCapabilities(GetMyCapabilitiesRequest) returns (GetMyCapabilitiesResponse);
+  // REST: GET /api/v1/tenants/{tenantId}/support-settings
+  rpc GetSupportSettings(GetSupportSettingsRequest) returns (GetSupportSettingsResponse);
+  // REST: PATCH /api/v1/tenants/{tenantId}/support-settings
+  rpc SetSupportSettings(SetSupportSettingsRequest) returns (SetSupportSettingsResponse);
+}
+
+enum SupportMode {
+  SUPPORT_MODE_UNSPECIFIED = 0;
+  SUPPORT_MODE_HUMAN_ONLY = 1;
+  SUPPORT_MODE_AI_ONLY = 2;
+  SUPPORT_MODE_AI_FIRST = 3;
+}
+
+message CapabilityAccess {
+  string capability = 1;
+  bool entitled = 2;
+  bool rolled_out = 3;
+  bool allowed = 4;
+}
+
+message SupportSetting {
+  SupportMode mode = 1;
+  bool usable = 2;
+  // Capability codes the plan no longer includes for this mode
+  repeated string missing = 3;
+}
+
+message GetMyCapabilitiesRequest {}
+
+message GetMyCapabilitiesResponse {
+  platform.entitlement.v1.SubscriptionPlan plan = 1;
+  platform.entitlement.v1.SubscriptionStatus subscription_status = 2;
+  repeated CapabilityAccess capabilities = 3;
+}
+
+message GetSupportSettingsRequest {
+  string tenant_id = 1;
+}
+
+message GetSupportSettingsResponse {
+  SupportSetting setting = 1;
+}
+
+message SetSupportSettingsRequest {
+  string tenant_id = 1;
+  SupportMode mode = 2;
+}
+
+message SetSupportSettingsResponse {
+  SupportSetting setting = 1;
+}

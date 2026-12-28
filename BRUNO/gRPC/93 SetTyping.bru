@@ -1,0 +1,38 @@
+meta {
+  name: 93 SetTyping
+  type: grpc
+  seq: 93
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.chat.v1.ChatConversationService/SetTyping
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{chatTenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "workspace_id": "{{chatWsId}}",
+      "conversation_id": "{{chatConversationId}}",
+      "typing": true
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

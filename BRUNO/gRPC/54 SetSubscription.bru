@@ -1,0 +1,34 @@
+meta {
+  name: 54 SetSubscription
+  type: grpc
+  seq: 54
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.entitlement.v1.SubscriptionService/SetSubscription
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "tenant_id": "{{chatTenantId}}",
+      "plan": "SUBSCRIPTION_PLAN_ENTERPRISE",
+      "status": "SUBSCRIPTION_STATUS_ACTIVE"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

@@ -1,0 +1,36 @@
+meta {
+  name: 41 EnterWorkspace
+  type: grpc
+  seq: 41
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.organization.v1.WorkspaceService/EnterWorkspace
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{walkTenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "workspace_id": "{{walkWsId}}"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

@@ -42,9 +42,14 @@ public final class TestIssuer {
     }
 
     public static String token(String subject, String... realmRoles) {
+        return token("Bearer", subject, realmRoles);
+    }
+
+    /** Signed like an access token, with another {@code typ}: an ID token is {@code ID}. */
+    public static String token(String type, String subject, String[] realmRoles) {
         var claims = new JWTClaimsSet.Builder().issuer(ISSUER).subject(subject).audience("platform-core")
                 .expirationTime(Date.from(Instant.now().plusSeconds(600)))
-                .claim("typ", "Bearer").claim("name", subject)
+                .claim("typ", type).claim("name", subject)
                 .claim("realm_access", Map.of("roles", List.of(realmRoles)))
                 .build();
         try {

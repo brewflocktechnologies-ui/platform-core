@@ -1,0 +1,38 @@
+meta {
+  name: 10 GetOrganization
+  type: grpc
+  seq: 10
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.organization.v1.OrganizationService/GetOrganization
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{tenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {"organization_id": "{{organizationId}}"}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+  test("that organization", () => {
+    const data = bru.grpc.response.messages.get(0).data;
+    expect(data.organization.name).to.equal("gRPC demo organization");
+  });
+}

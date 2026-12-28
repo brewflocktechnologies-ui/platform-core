@@ -1,0 +1,30 @@
+meta {
+  name: 07 ListTenants as a user (PERMISSION_DENIED)
+  type: grpc
+  seq: 7
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.tenancy.v1.TenantRegistryService/ListTenants
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {}
+  '''
+}
+
+script:grpc:after-call-end {
+  test("refused: PERMISSION_DENIED", () => {
+    expect(bru.grpc.response.statusCode).to.equal(7);
+  });
+}

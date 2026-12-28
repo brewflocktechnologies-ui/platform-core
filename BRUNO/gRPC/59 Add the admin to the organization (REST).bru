@@ -1,0 +1,27 @@
+meta {
+  name: 59 Add the admin to the organization (REST)
+  type: http
+  seq: 59
+}
+
+post {
+  url: {{baseUrl}}/api/v1/organizations/{{chatOrgId}}/memberships
+  body: json
+  auth: bearer
+}
+
+headers {
+  X-Tenant-ID: {{chatTenantId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {"userId": "{{adminUserId}}", "role": "ADMIN"}
+}
+
+assert {
+  res.status: eq 200
+}

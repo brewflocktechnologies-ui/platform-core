@@ -1,0 +1,37 @@
+meta {
+  name: 45 RevokeWorkspaceMembership
+  type: grpc
+  seq: 45
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.organization.v1.WorkspaceService/RevokeWorkspaceMembership
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{walkTenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "workspace_id": "{{walkWsId}}",
+      "membership_id": "{{walkWsMemberId}}"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}

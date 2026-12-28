@@ -1,0 +1,36 @@
+meta {
+  name: 31 SuspendOrganization
+  type: grpc
+  seq: 31
+}
+
+grpc {
+  url: {{grpcUrl}}
+  method: /platform.organization.v1.OrganizationService/SuspendOrganization
+  body: grpc
+  auth: bearer
+  methodType: unary
+}
+
+metadata {
+  x-tenant-id: {{walkTenantId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "organization_id": "{{walkOrgId}}"
+    }
+  '''
+}
+
+script:grpc:after-call-end {
+  test("status OK", () => {
+    expect(bru.grpc.response.statusCode).to.equal(0);
+  });
+}
